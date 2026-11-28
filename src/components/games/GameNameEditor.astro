@@ -1,0 +1,79 @@
+---
+import GameEditPopover from "@/components/games/GameEditPopover.astro";
+import { Pencil } from "@lucide/astro";
+
+interface Props {
+  gameId: number;
+  name: string;
+  canEdit: boolean;
+}
+
+const { gameId, name, canEdit } = Astro.props;
+---
+
+{!canEdit ? (
+  <h1 class="font-(--font-display) text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-balance">
+    {name}
+  </h1>
+) : (
+  <div
+    id="game-name-editor"
+    class="relative"
+    x-data={JSON.stringify({
+      open: false,
+      isSubmitting: false,
+      initialName: name,
+      gameName: name,
+      errorMsg: "",
+    })}
+  >
+    <div class="flex items-center gap-2.5">
+      <h1 class="font-(--font-display) text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-balance">
+        {name}
+      </h1>
+      <button
+        type="button"
+        @click="open = !open; if (open) { gameName = initialName; errorMsg = ''; $nextTick(() => $refs.nameInput?.focus()); }"
+        class="inline-flex items-center justify-center p-1.5 rounded hover:bg-(--knk-surface-2) text-(--knk-text-muted) hover:text-(--knk-primary) transition-colors cursor-pointer shrink-0"
+        title="Editar nombre del juego"
+        aria-label="Editar nombre del juego"
+        :aria-expanded="open"
+      >
+        <Pencil class="size-4" />
+      </button>
+    </div>
+
+    <GameEditPopover
+      title="Editar nombre"
+      action="/api/games/name"
+      target="#game-name-editor"
+      indicatorId="name-submit-indicator"
+      formRef="nameForm"
+      gameId={gameId}
+      errorFallback="Error al actualizar el nombre"
+      afterSuccess="if (gameName.trim()) { document.title = 'Knekro Hub - ' + gameName.trim(); }"
+      class="left-0 top-full mt-2 w-full max-w-sm"
+    >
+      <div>
+        <label
+          for={`game-name-input-${gameId}`}
+          class="block text-[11px] font-medium text-(--knk-text-muted) mb-1"
+        >
+          Nombre del juego
+        </label>
+        <input
+          id={`game-name-input-${gameId}`}
+          type="text"
+          name="name"
+          x-ref="nameInput"
+          x-model="gameName"
+          required
+          maxlength="200"
+          placeholder="Nombre del juego"
+          class="w-full px-2.5 py-1.5 text-xs rounded bg-(--knk-surface) text-(--knk-text) border border-(--knk-line) focus:border-(--knk-primary) focus:outline-none"
+          :disabled="isSubmitting"
+        />
+      </div>
+    </GameEditPopover>
+  </div>
+)}

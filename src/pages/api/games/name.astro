@@ -1,0 +1,34 @@
+---
+import { authorizeGameEditorRequest, updateGameName } from "@/lib/games";
+import GameNameEditor from "@/components/games/GameNameEditor.astro";
+
+const auth = await authorizeGameEditorRequest(Astro.request, Astro.locals);
+if (!auth.ok) {
+  return auth.response;
+}
+
+const rawName = auth.form.get("name");
+const trimmedName = typeof rawName === "string" ? rawName.trim() : "";
+
+if (!trimmedName) {
+  return new Response("El nombre del juego no puede estar vacío", {
+    status: 400,
+  });
+}
+
+if (trimmedName.length > 200) {
+  return new Response("El nombre es demasiado largo (máximo 200 caracteres)", {
+    status: 400,
+  });
+}
+
+const result = await updateGameName(auth.dbClient, auth.gameId, trimmedName);
+
+if (!result.success) {
+  return new Response(result.error || "Error al actualizar el nombre", {
+    status: result.status ?? 500,
+  });
+}
+---
+
+<GameNameEditor gameId={result.gameId} name={result.name} canEdit={true} />

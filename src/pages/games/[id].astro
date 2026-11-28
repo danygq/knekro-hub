@@ -1,6 +1,7 @@
 ---
 import Layout from "@/layouts/Layout.astro";
-import GameCover from "@/components/games/GameCover.astro";
+import GameCoverEditor from "@/components/games/GameCoverEditor.astro";
+import GameNameEditor from "@/components/games/GameNameEditor.astro";
 import GameSteamButton from "@/components/games/GameSteamButton.astro";
 import GameDetailTags from "@/components/games/GameDetailTags.astro";
 import GameDetailVoting from "@/components/games/GameDetailVoting.astro";
@@ -32,10 +33,10 @@ if (!game) {
   return Astro.rewrite("/404");
 }
 
-const canEditStatus = user
+const canEdit = user
   ? await userHasAnyRole(dbClient, user.id, ["owner", "manager"])
   : false;
-const statuses = canEditStatus ? await loadGameStatuses(dbClient) : [];
+const statuses = canEdit ? await loadGameStatuses(dbClient) : [];
 ---
 
 <Layout
@@ -80,15 +81,18 @@ const statuses = canEditStatus ? await loadGameStatuses(dbClient) : [];
   <div class="knk-game-detail-layout">
     <!-- Left Column: Cover & Tags -->
     <aside class="knk-detail-cover-wrapper">
-      <div class="knk-detail-cover knk-grid-bg relative rounded-xs shadow-lg">
-        <GameCover coverUrl={game.cover_url} name={game.name} loading="eager" />
-      </div>
+      <GameCoverEditor
+        gameId={game.id}
+        coverUrl={game.cover_url}
+        name={game.name}
+        canEdit={canEdit}
+      />
 
       <!-- Steam Button & Manager Override -->
       <GameSteamButton
         gameId={game.id}
         steamGameId={game.steam_game_id}
-        canEdit={canEditStatus}
+        canEdit={canEdit}
       />
 
       <!-- Game Tags -->
@@ -100,14 +104,12 @@ const statuses = canEditStatus ? await loadGameStatuses(dbClient) : [];
       <!-- Title & Header -->
       <div class="border-b border-(--knk-line) pb-6">
         <p class="knk-eyebrow mb-2">Ficha de juego</p>
-        <h1 class="font-(--font-display) text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-balance">
-          {game.name}
-        </h1>
+        <GameNameEditor gameId={game.id} name={game.name} canEdit={canEdit} />
         <GameStatusEditor
           gameId={game.id}
           currentStatusId={game.game_status_id}
           currentStatusName={game.status_name}
-          canEdit={canEditStatus}
+          canEdit={canEdit}
           statuses={statuses}
         />
       </div>

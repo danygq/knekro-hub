@@ -12,6 +12,7 @@ import type {
   Tag,
 } from "@/types";
 import type { Order } from "@/types/db.ts";
+import { userHasAnyRole } from "@/lib/roles";
 
 /** Format an average: whole numbers as integers, otherwise max 1 decimal. */
 export function formatAvg(avg: number): string {
@@ -287,4 +288,146 @@ export async function updateGameStatusWithAudit(
     statusId: newStatusId,
     statusName: newStatus.name,
   };
+}
+
+export type GameEditorAuthResult =
+  | {
+      ok: true;
+      dbClient: SupabaseClient;
+      userId: string;
+      gameId: number;
+      form: FormData;
+    }
+  | { ok: false; response: Response };
+
+/**
+ * Validates POST method, authenticated session, owner/manager role, and positive integer `game_id`
+ * for HTMX game-editing endpoints.
+ */
+export async function authorizeGameEditorRequest(
+  request: Request,
+  locals: App.Locals,
+): Promise<GameEditorAuthResult> {
+  if (request.method !== "POST") {
+    return {
+      ok: false,
+      response: new Response(null, { status: 405, headers: { Allow: "POST" } }),
+    };
+  }
+
+  const dbClient = locals.supabase;
+  const user = locals.user;
+
+  if (!user) {
+    return {
+      ok: false,
+      response: new Response("Unauthorized", {
+        status: 401,
+        headers: { "HX-Redirect": "/auth/session-expired" },
+      }),
+    };
+  }
+
+  const canEdit = await userHasAnyRole(dbClient, user.id, ["owner", "manager"]);
+  if (!canEdit) {
+    return { ok: false, response: new Response("Forbidden", { status: 403 }) };
+  }
+
+  const form = await request.formData();
+  const gameIdRaw = form.get("game_id");
+  const gameId = Number(gameIdRaw);
+
+  if (!gameIdRaw || !Number.isInteger(gameId) || gameId <= 0) {
+    return {
+      ok: false,
+      response: new Response("ID de juego inválido", { status: 400 }),
+    };
+  }
+
+  return { ok: true, dbClient, userId: user.id, gameId, form };
+}
+
+export interface UpdateGameFieldResult {
+  success: boolean;
+  status?: number;
+  error?: string;
+  gameId: number;
+  name: string;
+  coverUrl: string | null;
+}
+
+async function updateGameMetadata(
+  client: SupabaseClient,
+  gameId: number,
+  patch: { name?: string; cover_url?: string | null },
+  errorMessage: string,
+): Promise<UpdateGameFieldResult> {
+  const { data, error } = await client
+    .from("games")
+    .update(patch)
+    .eq("id", gameId)
+    .select("id, name, cover_url")
+    .maybeSingle();
+
+  if (error) {
+    console.error("Error updating game metadata in database:", error);
+    return {
+      success: false,
+      status: 500,
+      error: errorMessage,
+      gameId,
+      name: patch.name ?? "",
+      coverUrl: patch.cover_url ?? null,
+    };
+  }
+
+  if (!data) {
+    return {
+      success: false,
+      status: 404,
+      error: "Juego no encontrado",
+      gameId,
+      name: patch.name ?? "",
+      coverUrl: patch.cover_url ?? null,
+    };
+  }
+
+  return {
+    success: true,
+    gameId: Number(data.id),
+    name: data.name ?? "",
+    coverUrl: data.cover_url ?? null,
+  };
+}
+
+/**
+ * Updates a game's display name (`games.name`) and returns the persisted row fields.
+ */
+export async function updateGameName(
+  client: SupabaseClient,
+  gameId: number,
+  name: string,
+): Promise<UpdateGameFieldResult> {
+  return updateGameMetadata(
+    client,
+    gameId,
+    { name },
+    "Error al actualizar el nombre del juego",
+  );
+}
+
+/**
+ * Updates a game's cover URL (`games.cover_url`) and returns the persisted row fields.
+ */
+export async function updateGameCoverUrl(
+  client: SupabaseClient,
+  gameId: number,
+  coverUrl: string | null,
+): Promise<UpdateGameFieldResult> {
+  return updateGameMetadata(
+    client,
+    gameId,
+    { cover_url: coverUrl },
+    "Error al actualizar la portada del juego",
+  );
 }
