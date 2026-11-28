@@ -1,6 +1,6 @@
 ---
+import GameEditButton from "@/components/games/GameEditButton.astro";
 import GameEditPopover from "@/components/games/GameEditPopover.astro";
-import { Pencil } from "@lucide/astro";
 
 interface Props {
   gameId: number;
@@ -31,16 +31,11 @@ const { gameId, name, canEdit } = Astro.props;
       <h1 class="font-(--font-display) text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-balance">
         {name}
       </h1>
-      <button
-        type="button"
+      <GameEditButton
         @click="open = !open; if (open) { gameName = initialName; errorMsg = ''; $nextTick(() => $refs.nameInput?.focus()); }"
-        class="inline-flex items-center justify-center p-1.5 rounded hover:bg-(--knk-surface-2) text-(--knk-text-muted) hover:text-(--knk-primary) transition-colors cursor-pointer shrink-0"
         title="Editar nombre del juego"
-        aria-label="Editar nombre del juego"
         :aria-expanded="open"
-      >
-        <Pencil class="size-4" />
-      </button>
+      />
     </div>
 
     <GameEditPopover
