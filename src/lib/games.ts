@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   GameDetailPageData,
   GameDetails,
+  GamePlaySegment,
   GameRecentPlay,
   GameSortOption,
   GameStatus,
@@ -13,6 +14,18 @@ import type {
 } from "@/types";
 import type { Order } from "@/types/db.ts";
 import { userHasAnyRole } from "@/lib/roles";
+import {
+  formatSpanishFullDate,
+  formatStreamDuration,
+  formatStreamStartTime,
+  formatVodOffsetClock,
+  getStreamMadridEpoch,
+} from "@/lib/time";
+import {
+  backfillMissingStreamVods,
+  buildTwitchSegmentUrl,
+  buildTwitchStreamUrl,
+} from "@/lib/twitch/vods";
 
 /** Format an average: whole numbers as integers, otherwise max 1 decimal. */
 export function formatAvg(avg: number): string {
@@ -50,17 +63,22 @@ export async function loadTags(
   return data as Tag[];
 }
 
+export interface LoadGameByIdOptions {
+  backfillVods?: boolean;
+}
+
 /**
- * Fetch a single game by id with tags, vote stats, user vote, and recent stream plays
- * using the atomic `get_game_by_id` Postgres RPC.
+ * Fetch a single game by id with tags, vote stats, user vote, and stream play history
+ * using the atomic `get_game_by_id_v3` Postgres RPC.
  */
 export async function loadGameById(
   client: SupabaseClient,
   gameId: number,
   userId?: string,
+  options?: LoadGameByIdOptions,
 ): Promise<GameDetailPageData | null> {
   const { data, error } = await client
-    .rpc("get_game_by_id_v2", {
+    .rpc("get_game_by_id_v3", {
       p_game_id: gameId,
       p_user_id: userId ?? null,
     })
@@ -74,12 +92,87 @@ export async function loadGameById(
   if (!data) return null;
 
   const raw = data as any;
-  const rawPlays = raw.recent_plays;
-  const recentPlays: GameRecentPlay[] = Array.isArray(rawPlays)
-    ? rawPlays
-    : typeof rawPlays === "string"
-      ? JSON.parse(rawPlays)
+  const rawPlaysInput = raw.recent_plays;
+  const rawPlays: any[] = Array.isArray(rawPlaysInput)
+    ? rawPlaysInput
+    : typeof rawPlaysInput === "string"
+      ? JSON.parse(rawPlaysInput)
       : [];
+
+  if (options?.backfillVods && rawPlays.length > 0) {
+    const backfillCandidates = rawPlays.map((p) => ({
+      id: p.stream_id,
+      started_at: p.started_at,
+      ended_at: p.ended_at,
+      twitch_id: p.twitch_id,
+      vod_id: p.vod_id,
+    }));
+    await backfillMissingStreamVods(backfillCandidates);
+    for (let i = 0; i < rawPlays.length; i++) {
+      if (backfillCandidates[i]?.vod_id) {
+        rawPlays[i].vod_id = backfillCandidates[i].vod_id;
+      }
+    }
+  }
+
+  const recentPlays: GameRecentPlay[] = rawPlays.map((rawPlay) => {
+    const startedAt = String(rawPlay.started_at);
+    const endedAt = rawPlay.ended_at ? String(rawPlay.ended_at) : null;
+    const vodId: string | null = rawPlay.vod_id ? String(rawPlay.vod_id) : null;
+    const isLive = endedAt == null;
+    const streamStartEpoch = getStreamMadridEpoch(startedAt);
+
+    const startDatePrefix = startedAt.slice(0, 10);
+    const endDatePrefix = endedAt ? endedAt.slice(0, 10) : null;
+    const spansNextDay =
+      endDatePrefix != null && startDatePrefix !== endDatePrefix;
+
+    const rawSegments: any[] = Array.isArray(rawPlay.segments)
+      ? rawPlay.segments
+      : [];
+
+    const segments: GamePlaySegment[] = rawSegments.map((seg) => {
+      const segStart = String(seg.event_timestamp || seg.created_at);
+      const segEnd = seg.ended_at ? String(seg.ended_at) : null;
+      const isCurrent = Boolean(seg.is_current);
+      const segStartEpoch = getStreamMadridEpoch(segStart);
+      const offsetSeconds =
+        streamStartEpoch && segStartEpoch
+          ? Math.max(0, Math.floor((segStartEpoch - streamStartEpoch) / 1000))
+          : 0;
+
+      return {
+        id: Number(seg.id),
+        event_timestamp: segStart,
+        ended_at: segEnd,
+        created_at: String(seg.created_at),
+        category_name: seg.category_name ?? null,
+        is_current: isCurrent,
+        start_time: formatStreamStartTime(segStart),
+        end_time: isCurrent ? "En curso" : formatStreamStartTime(segEnd),
+        duration_text: formatStreamDuration(segStart, segEnd),
+        offset_seconds: offsetSeconds,
+        offset_text: formatVodOffsetClock(offsetSeconds),
+        twitch_url: buildTwitchSegmentUrl(vodId, isCurrent, offsetSeconds),
+      };
+    });
+
+    return {
+      stream_id: Number(rawPlay.stream_id),
+      started_at: startedAt,
+      ended_at: endedAt,
+      twitch_id: rawPlay.twitch_id ?? null,
+      vod_id: vodId,
+      twitch_url: buildTwitchStreamUrl(vodId, isLive),
+      date_text: formatSpanishFullDate(startDatePrefix),
+      start_time_text: formatStreamStartTime(startedAt),
+      end_time_text: endedAt ? formatStreamStartTime(endedAt) : "En directo",
+      spans_next_day: spansNextDay,
+      total_duration_text: formatStreamDuration(startedAt, endedAt),
+      is_live: isLive,
+      segments,
+    };
+  });
 
   return {
     id: Number(raw.id),

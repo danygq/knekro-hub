@@ -248,6 +248,29 @@ export function formatTwitchVodTimestamp(totalSeconds: number): string | null {
 }
 
 /**
+ * Formats an elapsed offset in seconds into a video timestamp clock string (`H:MM:SS` or `MM:SS`).
+ * Examples: 45 => "00:45", 2502 => "41:42", 12483 => "3:28:03".
+ */
+export function formatVodOffsetClock(totalSeconds: number): string {
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+    return "00:00";
+  }
+
+  const whole = Math.floor(totalSeconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const seconds = whole % 60;
+
+  const pad = (n: number) => String(n).padStart(2, "0");
+
+  if (hours > 0) {
+    return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+  }
+
+  return `${pad(minutes)}:${pad(seconds)}`;
+}
+
+/**
  * Formats a duration in seconds into Spanish concise string.
  * Examples: "7 h 1 min", "45 min", "20 secs".
  */

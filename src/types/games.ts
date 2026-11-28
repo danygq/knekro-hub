@@ -109,12 +109,37 @@ export interface GameTag {
   created_at: string;
 }
 
-/** Single stream play history item returned by get_game_by_id RPC */
-export interface GameRecentPlay {
+/** Individual category segment when a game was played inside a stream */
+export interface GamePlaySegment {
   id: number;
-  event_timestamp: string | null;
+  event_timestamp: string;
+  ended_at: string | null;
   created_at: string;
   category_name: string | null;
+  is_current: boolean;
+  start_time: string;
+  end_time: string;
+  duration_text: string;
+  offset_seconds: number;
+  offset_text: string;
+  twitch_url: string | null;
+}
+
+/** Single stream broadcast entry returned by get_game_by_id_v3 RPC */
+export interface GameRecentPlay {
+  stream_id: number;
+  started_at: string;
+  ended_at: string | null;
+  twitch_id: string | null;
+  vod_id: string | null;
+  twitch_url: string | null;
+  date_text: string;
+  start_time_text: string;
+  end_time_text: string;
+  spans_next_day: boolean;
+  total_duration_text: string;
+  is_live: boolean;
+  segments: GamePlaySegment[];
 }
 
 /** Composite payload for the game detail page (/games/[id]) */

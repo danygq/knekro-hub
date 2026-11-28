@@ -1,7 +1,7 @@
 ---
 module: data-layer
 owner_area: backend
-last_verified_against_commit: d39529f
+last_verified_against_commit: 7de67b5
 depends_on: []
 ---
 
@@ -433,7 +433,7 @@ $$;
 - `get_user_games`: Powers `/games` library catalog searches and the ranking assignable game pool search (both via `fetchGames()` in `src/lib/games.ts`), accelerated by `idx_games_name_trgm` and `idx_games_last_played_at`. Supports status filters, tag/genre filters (configurable AND vs ANY/OR matching for inclusion via `p_tag_mode`, anti-join for exclusion), multi-column sorting (case-insensitive `lower(name)`, personal user votes with `NULLS LAST`, and stream recency `last_played_desc` with `NULLS LAST`), and bounded DB-level pagination — all in a single RPC call. `loadRankingSearchGames` in `src/lib/ranking.ts` delegates to `fetchGames`, eliminating the previous two-stage `countQuery` + `gamesQuery` waterfall.
 
 ```sql
-create or replace function public.get_game_by_id_v2(
+create or replace function public.get_game_by_id_v3(
   p_game_id bigint,
   p_user_id uuid default null
 )
@@ -457,24 +457,122 @@ stable
 security invoker
 set search_path to 'public'
 as $$
+  with target_game as (
+    select
+      g.id,
+      g.name,
+      g.cover_url,
+      g.vote_count,
+      g.avg_vote,
+      g.game_status_id,
+      gs.name as status_name,
+      g.twitch_game_id,
+      g.steam_game_id,
+      g.last_played_at,
+      uv.vote as user_vote
+    from public.games g
+    left join public.game_status gs
+      on gs.id = g.game_status_id
+    left join public.games_user_votes uv
+      on uv.game_id = g.id
+      and p_user_id is not null
+      and uv.user_id = p_user_id
+    where g.id = p_game_id
+  ),
+  matching_streams as (
+    select
+      s.id,
+      s.started_at,
+      s.ended_at,
+      s.twitch_id,
+      s.vod_id
+    from public.streams s
+    where exists (
+      select 1
+      from public.twitch_channel_update t
+      join target_game tg
+        on t.category_id = tg.twitch_game_id
+      where tg.twitch_game_id is not null
+        and t.stream_id = s.id
+    )
+    order by s.started_at desc
+    limit 100
+  ),
+  dedup_transitions as (
+    select
+      t.stream_id,
+      t.id as update_id,
+      coalesce(t.event_timestamp, t.created_at at time zone 'Europe/Madrid') as event_timestamp,
+      t.created_at,
+      t.category_id,
+      t.category_name,
+      lag(t.category_id) over (
+        partition by t.stream_id
+        order by coalesce(t.event_timestamp, t.created_at at time zone 'Europe/Madrid') asc, t.id asc
+      ) as prev_category_id
+    from public.twitch_channel_update t
+    join matching_streams ms
+      on ms.id = t.stream_id
+  ),
+  stream_segments as (
+    select
+      dt.stream_id,
+      dt.update_id,
+      dt.event_timestamp,
+      dt.created_at,
+      dt.category_id,
+      dt.category_name,
+      lead(dt.event_timestamp) over (
+        partition by dt.stream_id
+        order by dt.event_timestamp asc, dt.update_id asc
+      ) as next_event_timestamp
+    from dedup_transitions dt
+    where dt.prev_category_id is null
+       or dt.prev_category_id is distinct from dt.category_id
+  ),
+  stream_plays as (
+    select
+      ms.id as stream_id,
+      ms.started_at,
+      ms.ended_at,
+      ms.twitch_id,
+      ms.vod_id,
+      json_agg(
+        json_build_object(
+          'id', ss.update_id,
+          'event_timestamp', ss.event_timestamp,
+          'ended_at', coalesce(ss.next_event_timestamp, ms.ended_at),
+          'created_at', ss.created_at,
+          'category_name', ss.category_name,
+          'is_current', (ss.next_event_timestamp is null and ms.ended_at is null)
+        )
+        order by ss.event_timestamp asc, ss.update_id asc
+      ) as segments
+    from matching_streams ms
+    join stream_segments ss
+      on ss.stream_id = ms.id
+    join target_game tg
+      on ss.category_id = tg.twitch_game_id
+    group by ms.id, ms.started_at, ms.ended_at, ms.twitch_id, ms.vod_id
+  )
   select
-    g.id,
-    g.name,
-    g.cover_url,
-    g.vote_count,
-    g.avg_vote,
-    g.game_status_id,
-    gs.name as status_name,
-    g.twitch_game_id,
-    g.steam_game_id,
-    g.last_played_at,
-    uv.vote as user_vote,
+    tg.id,
+    tg.name,
+    tg.cover_url,
+    tg.vote_count,
+    tg.avg_vote,
+    tg.game_status_id,
+    tg.status_name,
+    tg.twitch_game_id,
+    tg.steam_game_id,
+    tg.last_played_at,
+    tg.user_vote,
     coalesce(
       (
         select array_agg(t.name order by t.name asc)
         from public.games_tags gt
         join public.tags t on t.id = gt.tag_id
-        where gt.game_id = g.id
+        where gt.game_id = tg.id
       ),
       array[]::text[]
     ) as tags,
@@ -482,40 +580,24 @@ as $$
       (
         select json_agg(
           json_build_object(
-            'id', tcu.id,
-            'event_timestamp', tcu.event_timestamp,
-            'created_at', tcu.created_at,
-            'category_name', tcu.category_name
+            'stream_id', sp.stream_id,
+            'started_at', sp.started_at,
+            'ended_at', sp.ended_at,
+            'twitch_id', sp.twitch_id,
+            'vod_id', sp.vod_id,
+            'segments', sp.segments
           )
-          order by tcu.event_timestamp desc
+          order by sp.started_at desc
         )
-        from (
-          select
-            max(t.id) as id,
-            min(t.event_timestamp) as event_timestamp,
-            max(t.created_at) as created_at,
-            max(t.category_name) as category_name
-          from public.twitch_channel_update t
-          join public.streams s
-            on s.id = t.stream_id
-          where t.category_id = g.twitch_game_id
-            and g.twitch_game_id is not null
-            and t.stream_id is not null
-          group by s.id
-          order by min(t.event_timestamp) desc
-          limit 5
-        ) tcu
+        from stream_plays sp
       ),
       '[]'::json
     ) as recent_plays
-  from public.games g
-  left join public.game_status gs on gs.id = g.game_status_id
-  left join public.games_user_votes uv on uv.game_id = g.id and p_user_id is not null and uv.user_id = p_user_id
-  where g.id = p_game_id;
+  from target_game tg;
 $$;
 ```
 
-- `get_game_by_id_v2`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, status, `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 5 distinct stream play sessions from `twitch_channel_update` linked by `stream_id` to `streams` (strictly excluding offline updates). Eliminates waterfall queries and collapses duplicate `channel.update` events per stream session.
+- `get_game_by_id_v3`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, status, `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 100 distinct stream broadcasts from `streams` + `twitch_channel_update` (ordered newest first), each containing the exact deduplicated `segments` (`event_timestamp`, `ended_at`, `is_current`) when that game was played during the broadcast. `loadGameById(..., { backfillVods: true })` enriches missing recent `vod_id` values via Helix and computes VOD offset timestamps (`?t=...`) for direct playback links.
 - `get_streams_by_date_range`: Powers the `/streams` calendar view via `loadStreamsForCalendar()` in `src/lib/streams.ts`. Queries all streams within a calendar date range (including month padding days), joins `twitch_channel_update` events via `stream_id = ds.id`, joins cataloged `games` (`twitch_game_id`) and `game_status`, and uses `LAG(category_id)` to deduplicate consecutive title-only or tag-only updates while preserving the original category switch timestamp. Configured as `SECURITY INVOKER` with explicit `search_path = public`.
 - `get_stream_by_id`: Powers the `/streams/[id]` standalone view via `loadStreamById()` in `src/lib/streams.ts`. Fetches an individual broadcast with its complete, deduplicated activity history linked strictly by `tcu.stream_id = ts.id` and game metadata. Configured as `SECURITY INVOKER` with explicit `search_path = public`.
 

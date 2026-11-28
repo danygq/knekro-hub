@@ -1,0 +1,166 @@
+---
+import type { GameRecentPlay } from "@/types";
+import { ChevronDown, ChevronRight, Clock, Play, Tv } from "@lucide/astro";
+
+interface Props {
+  plays: GameRecentPlay[];
+}
+
+const { plays } = Astro.props;
+const INITIAL_VISIBLE = 5;
+const hasMore = plays.length > INITIAL_VISIBLE;
+---
+
+<section
+  class="p-5 sm:p-6 rounded-lg bg-(--knk-surface) border border-(--knk-line)"
+  x-data="{ showAll: false }"
+>
+  <div class="flex items-center justify-between gap-4 mb-5 pb-3 border-b border-(--knk-line)">
+    <div class="flex items-center gap-2.5">
+      <Tv class="size-5 text-(--knk-primary)" />
+      <h2 class="font-(--font-display) text-lg sm:text-xl font-bold tracking-tight">
+        Emisiones en directo
+      </h2>
+    </div>
+    <span class="text-xs text-(--knk-text-faint)">
+      {plays.length === 0
+        ? "Sin emisiones registradas"
+        : plays.length === 1
+          ? "1 directo"
+          : `${plays.length} directos`}
+    </span>
+  </div>
+
+  {plays.length > 0 ? (
+    <div>
+      <div class="knk-stream-timeline">
+        {plays.map((play, index) => {
+          const isExtra = index >= INITIAL_VISIBLE;
+          return (
+            <div
+              class="knk-timeline-item"
+              x-show={isExtra ? "showAll" : undefined}
+              x-cloak={isExtra ? true : undefined}
+            >
+              <div class="knk-timeline-dot" />
+
+              <div class="flex flex-col gap-2.5">
+                <!-- Stream Broadcast Header -->
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                  <div class="flex flex-wrap items-center gap-2 min-w-0">
+                    <a
+                      href={`/streams/${play.stream_id}`}
+                      class="text-sm font-semibold text-(--knk-text) hover:text-(--knk-primary) transition-colors"
+                    >
+                      {play.date_text}
+                    </a>
+
+                    {play.is_live && (
+                      <span class="inline-flex items-center gap-1 px-1.5 py-0.25 text-[10px] font-bold uppercase tracking-wider rounded-xs bg-(--knk-danger)/10 text-(--knk-danger) border border-(--knk-danger)/20">
+                        <span class="size-1.5 rounded-full bg-(--knk-danger) animate-ping" />
+                        En directo
+                      </span>
+                    )}
+                  </div>
+
+                  <div class="flex items-center gap-2.5 shrink-0">
+                    <span class="text-xs font-mono text-(--knk-text-faint)">
+                      {play.start_time_text} – {play.end_time_text}
+                    </span>
+
+                    <a
+                      href={`/streams/${play.stream_id}`}
+                      class="inline-flex items-center gap-0.5 text-xs font-medium text-(--knk-primary) hover:underline"
+                    >
+                      <span>Ver directo</span>
+                      <ChevronRight class="size-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                <!-- Segments played during this stream -->
+                <div class="flex flex-col gap-2">
+                  {play.segments.map((segment) => (
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2 rounded-xs bg-(--knk-surface-2)/70 border border-(--knk-line)">
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+                        <span class="font-mono text-xs font-semibold text-(--knk-primary)">
+                          {segment.start_time} – {segment.end_time}
+                        </span>
+
+                        {segment.is_current && (
+                          <span class="inline-flex items-center gap-1 px-1.5 py-0.25 text-[10px] font-bold uppercase tracking-wider rounded-xs bg-(--knk-danger)/10 text-(--knk-danger) border border-(--knk-danger)/20">
+                            <span class="size-1.5 rounded-full bg-(--knk-danger) animate-ping" />
+                            En curso
+                          </span>
+                        )}
+
+                        <span
+                          class="inline-flex items-center gap-1 text-xs font-mono text-(--knk-text-muted)"
+                          title="Momento del directo en el que empezó"
+                        >
+                          <Clock class="size-3 text-(--knk-text-faint)" />
+                          {segment.offset_seconds > 0
+                            ? `${segment.offset_text} del directo`
+                            : "Inicio del directo"}
+                        </span>
+
+                        <span class="text-[11px] font-mono px-1.5 py-0.25 rounded-xs bg-(--knk-surface) text-(--knk-text-muted) border border-(--knk-line)">
+                          {segment.duration_text}
+                        </span>
+                      </div>
+
+                      {segment.twitch_url && (
+                        <a
+                          href={segment.twitch_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-semibold bg-(--knk-twitch)/15 hover:bg-(--knk-twitch)/25 text-purple-200 border border-(--knk-twitch)/40 hover:border-(--knk-twitch) transition-colors shrink-0"
+                          title={
+                            segment.is_current
+                              ? "Ver en directo en Twitch"
+                              : `Ver en Twitch desde ${segment.offset_text}`
+                          }
+                        >
+                          <Play class="size-3 fill-current" />
+                          <span>
+                            {segment.is_current
+                              ? "Ver en directo"
+                              : "Ver momento"}
+                          </span>
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {hasMore && (
+        <div class="mt-5 pt-4 border-t border-(--knk-line) flex justify-center">
+          <button
+            type="button"
+            @click="showAll = !showAll"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xs text-xs font-semibold bg-(--knk-surface-2) hover:border-(--knk-line-strong) text-(--knk-text-muted) hover:text-(--knk-text) border border-(--knk-line) transition-colors cursor-pointer"
+          >
+            <span
+              x-text={`showAll ? 'Mostrar menos' : 'Ver todos los directos (${plays.length})'`}
+            />
+            <ChevronDown
+              class="size-3.5 transition-transform duration-150"
+              x-bind:class="{ 'rotate-180': showAll }"
+            />
+          </button>
+        </div>
+      )}
+    </div>
+  ) : (
+    <div class="py-8 text-center">
+      <p class="text-sm text-(--knk-text-muted)">
+        No hay registros de emisiones de este juego.
+      </p>
+    </div>
+  )}
+</section>
