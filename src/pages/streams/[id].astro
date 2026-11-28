@@ -1,9 +1,10 @@
 ---
 import Layout from "@/layouts/Layout.astro";
 import StreamActivityTimeline from "@/components/streams/StreamActivityTimeline.astro";
+import TwitchLogo from "@/components/TwitchLogo.astro";
 import { loadStreamById } from "@/lib/streams";
 import { formatSpanishFullDate, formatStreamStartTime } from "@/lib/time";
-import { ChevronLeft, Clock, Tv } from "@lucide/astro";
+import { ChevronLeft, Clock, ExternalLink, Tv } from "@lucide/astro";
 import "@/styles/pages/streams.css";
 
 const idParam = Astro.params.id;
@@ -120,16 +121,31 @@ const siblingStreams = Array.isArray(siblingData) ? siblingData : [];
           </h1>
         </div>
 
-        {stream.is_live ? (
-          <span class="inline-flex items-center gap-2 px-3 py-1 rounded-xs text-xs font-bold uppercase tracking-wider bg-(--knk-danger)/15 text-(--knk-danger) border border-(--knk-danger)/30">
-            <span class="size-2 rounded-full bg-(--knk-danger) animate-ping" />
-            En directo
-          </span>
-        ) : (
-          <span class="px-3 py-1 rounded-xs text-xs font-semibold bg-(--knk-surface-2) text-(--knk-text-muted) border border-(--knk-line)">
-            Directo finalizado
-          </span>
-        )}
+        <div class="flex flex-wrap items-center gap-2.5">
+          {stream.is_live ? (
+            <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xs text-xs font-bold uppercase tracking-wider bg-(--knk-danger)/15 text-(--knk-danger) border border-(--knk-danger)/30">
+              <span class="size-2 rounded-full bg-(--knk-danger) animate-ping" />
+              En directo
+            </span>
+          ) : (
+            <span class="px-3 py-1.5 rounded-xs text-xs font-semibold bg-(--knk-surface-2) text-(--knk-text-muted) border border-(--knk-line)">
+              Directo finalizado
+            </span>
+          )}
+
+          {stream.twitch_url && (
+            <a
+              href={stream.twitch_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="knk-notch-sm inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-semibold bg-(--knk-twitch) hover:bg-(--knk-twitch-hover) text-white transition-colors"
+            >
+              <TwitchLogo width={16} height={16} class="size-4 shrink-0" />
+              <span>Ver directo</span>
+              <ExternalLink class="size-3.5 opacity-85" />
+            </a>
+          )}
+        </div>
       </div>
 
       <!-- Stats Grid -->

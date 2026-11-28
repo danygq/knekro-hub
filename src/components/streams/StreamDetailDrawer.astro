@@ -2,12 +2,14 @@
 import {
   CircleX,
   ExternalLink,
+  Play,
   Tv,
   Clock,
   Calendar as CalendarIcon,
   Star,
 } from "@lucide/astro";
 import Image from "astro/components/Image.astro";
+import TwitchLogo from "@/components/TwitchLogo.astro";
 ---
 
 <!-- Backdrop for mobile & desktop drawer -->
@@ -45,7 +47,7 @@ import Image from "astro/components/Image.astro";
   </div>
 
   <!-- Drawer Body -->
-  <div class="p-5 space-y-6 overflow-y-auto">
+  <div class="flex-1 min-h-0 px-5 pt-5 space-y-6 overflow-y-auto">
     <!-- Date Header -->
     <div class="border-b border-(--knk-line) pb-4">
       <p class="knk-eyebrow mb-1">Fecha seleccionada</p>
@@ -90,7 +92,7 @@ import Image from "astro/components/Image.astro";
         </template>
 
         <!-- Stream Cards & Timelines -->
-        <div class="space-y-8">
+        <div :class="visibleStreams().length > 1 ? 'space-y-8 pb-5' : 'space-y-8'">
           <template x-for="stream in visibleStreams()" :key="stream.id">
             <div class="space-y-6">
               <!-- Header per stream when viewing multiple -->
@@ -168,6 +170,25 @@ import Image from "astro/components/Image.astro";
                     x-text="stream.total_duration_text"
                   ></span>
                 </div>
+
+                <template x-if="stream.twitch_url">
+                  <div class="pt-2 border-t border-(--knk-line)">
+                    <a
+                      :href="stream.twitch_url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="knk-notch-sm inline-flex items-center justify-center gap-2 w-full py-2 px-3 text-xs font-semibold bg-(--knk-twitch) hover:bg-(--knk-twitch-hover) text-white transition-colors cursor-pointer"
+                    >
+                      <TwitchLogo
+                        width={16}
+                        height={16}
+                        class="size-4 shrink-0"
+                      />
+                      <span>Ver directo</span>
+                      <ExternalLink class="size-3.5 opacity-85" />
+                    </a>
+                  </div>
+                </template>
               </div>
 
               <!-- Category Timeline Section -->
@@ -212,11 +233,26 @@ import Image from "astro/components/Image.astro";
                           ></span>
                         </div>
 
-                        <!-- Category Title -->
-                        <p
-                          class="text-sm font-bold text-(--knk-text)"
-                          x-text="segment.category_name"
-                        ></p>
+                        <!-- Category Title & Watch Action -->
+                        <div class="flex items-center justify-between gap-2">
+                          <p
+                            class="text-sm font-bold text-(--knk-text) min-w-0 truncate"
+                            x-text="segment.category_name"
+                          ></p>
+
+                          <template x-if="segment.twitch_url">
+                            <a
+                              :href="segment.twitch_url"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-semibold bg-(--knk-twitch)/15 hover:bg-(--knk-twitch)/25 text-purple-200 border border-(--knk-twitch)/40 hover:border-(--knk-twitch) transition-colors shrink-0"
+                              title="Ver esta sección en Twitch"
+                            >
+                              <Play class="size-3 fill-current" />
+                              <span>Ver</span>
+                            </a>
+                          </template>
+                        </div>
 
                         <!-- Linked Game Card (if cataloged) -->
                         <template x-if="segment.game_id">
@@ -270,8 +306,11 @@ import Image from "astro/components/Image.astro";
                 </div>
               </div>
 
-              <!-- Permalink Button -->
-              <div class="pt-4 border-t border-(--knk-line)">
+              <!-- Permalink Button (sticky at bottom while scrolling when viewing a single stream) -->
+              <div
+                class="pt-4"
+                :class="visibleStreams().length === 1 ? 'sticky bottom-0 z-10 -mx-5 px-5 py-4 mt-6' : ''"
+              >
                 <a
                   :href="'/streams/' + stream.id"
                   class="knk-notch inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 text-sm font-semibold bg-(--knk-primary) text-(--knk-bg) hover:brightness-110 transition-all cursor-pointer shadow-xs"

@@ -3,6 +3,8 @@
  */
 
 export const DEFAULT_TWITCH_BROADCASTER_ID = "152633332";
+export const DEFAULT_TWITCH_CHANNEL_LOGIN = "knekro";
+export const TWITCH_CHANNEL_URL = `https://www.twitch.tv/${DEFAULT_TWITCH_CHANNEL_LOGIN}`;
 
 export const TWITCH_EVENTSUB_SUBSCRIPTIONS = [
   { type: "stream.online", version: "1" },

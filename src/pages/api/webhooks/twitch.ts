@@ -6,6 +6,7 @@ import {
   reconcileGame,
   recordChannelUpdate,
 } from "@/lib/twitch/reconcile-game";
+import { resolveAndPersistStreamVod } from "@/lib/twitch/vods";
 import { DEFAULT_TWITCH_BROADCASTER_ID } from "@/lib/twitch/constants";
 import { toMadridDateTimeString } from "@/lib/time";
 
@@ -269,13 +270,22 @@ export const POST: APIRoute = async ({ request }) => {
       // Query active live broadcast if currently in progress
       const { data: activeStream } = await supabaseAdmin
         .from("streams")
-        .select("id")
+        .select("id, twitch_id, vod_id")
         .is("ended_at", null)
         .order("started_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
       const streamId = activeStream?.id ?? null;
+
+      if (activeStream && !activeStream.vod_id && activeStream.twitch_id) {
+        await resolveAndPersistStreamVod(
+          supabaseAdmin,
+          activeStream.id,
+          activeStream.twitch_id,
+          event.broadcaster_user_id,
+        );
+      }
 
       console.log(
         `[Twitch EventSub] channel.update received: category="${categoryName}" (ID: ${categoryId}), title="${event.title || ""}", eventTimestamp=${eventTimestamp}, streamId=${streamId ?? "offline"}`,
@@ -313,13 +323,19 @@ export const POST: APIRoute = async ({ request }) => {
         `[Twitch EventSub] stream.offline received: twitchId=${twitchId}, ended_at (Europe/Madrid)=${endedAt}`,
       );
 
+      let closedStream: {
+        id: number;
+        twitch_id: string | null;
+        vod_id: string | null;
+      } | null = null;
+
       if (twitchId) {
         // Target the exact stream row by its twitch_id
         const { data: updatedRows, error: updateError } = await supabaseAdmin
           .from("streams")
           .update({ ended_at: endedAt })
           .eq("twitch_id", twitchId)
-          .select("id");
+          .select("id, twitch_id, vod_id");
 
         if (updateError) {
           console.error(
@@ -329,26 +345,24 @@ export const POST: APIRoute = async ({ request }) => {
           return new Response("Database error", { status: 500 });
         }
 
-        // Fallback: If no row matched by twitch_id, close any currently open stream
-        if (!updatedRows || updatedRows.length === 0) {
+        closedStream = updatedRows?.[0] ?? null;
+        if (closedStream) {
+          console.log(
+            `[Twitch EventSub] Closed stream id=${closedStream.id} with ended_at=${endedAt}`,
+          );
+        } else {
           console.log(
             `[Twitch EventSub] stream.offline: No row found with twitch_id=${twitchId}, closing any open stream.`,
           );
-          await supabaseAdmin
-            .from("streams")
-            .update({ ended_at: endedAt })
-            .is("ended_at", null);
-        } else {
-          console.log(
-            `[Twitch EventSub] Closed stream id=${updatedRows[0]?.id} with ended_at=${endedAt}`,
-          );
         }
-      } else {
-        // Fallback when id is not provided
-        const { error: updateError } = await supabaseAdmin
+      }
+
+      if (!closedStream) {
+        const { data: fallbackRows, error: updateError } = await supabaseAdmin
           .from("streams")
           .update({ ended_at: endedAt })
-          .is("ended_at", null);
+          .is("ended_at", null)
+          .select("id, twitch_id, vod_id");
 
         if (updateError) {
           console.error(
@@ -357,8 +371,22 @@ export const POST: APIRoute = async ({ request }) => {
           );
           return new Response("Database error", { status: 500 });
         }
-        console.log(
-          `[Twitch EventSub] Closed active stream with ended_at=${endedAt}`,
+
+        closedStream = fallbackRows?.[0] ?? null;
+        if (closedStream) {
+          console.log(
+            `[Twitch EventSub] Closed active stream id=${closedStream.id} with ended_at=${endedAt}`,
+          );
+        }
+      }
+
+      const targetTwitchId = closedStream?.twitch_id || twitchId;
+      if (closedStream && !closedStream.vod_id && targetTwitchId) {
+        await resolveAndPersistStreamVod(
+          supabaseAdmin,
+          closedStream.id,
+          targetTwitchId,
+          event.broadcaster_user_id,
         );
       }
 

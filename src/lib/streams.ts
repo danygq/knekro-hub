@@ -17,6 +17,11 @@ import {
   toMadridDateTimeString,
 } from "./time";
 import { isIgnoredTwitchCategory } from "./twitch/constants";
+import {
+  backfillMissingStreamVods,
+  buildTwitchSegmentUrl,
+  buildTwitchStreamUrl,
+} from "./twitch/vods";
 
 /**
  * Calculates continuous category transition segments with start times, end times,
@@ -26,10 +31,13 @@ export function calculateActivitySegments(
   startedAt: string,
   endedAt: string | null,
   rawActivities: RawStreamActivity[],
+  vodId?: string | null,
 ): StreamActivitySegment[] {
+  const streamStartEpoch = getStreamMadridEpoch(startedAt);
+
   if (!rawActivities || rawActivities.length === 0) {
     const isLive = endedAt == null;
-    const startEpoch = getStreamMadridEpoch(startedAt);
+    const startEpoch = streamStartEpoch;
     let endEpoch: number | null = null;
 
     if (endedAt) {
@@ -53,6 +61,8 @@ export function calculateActivitySegments(
         end_time: isLive ? "En curso" : formatStreamStartTime(endedAt),
         duration_text: formatStreamDuration(startedAt, endedAt),
         duration_seconds: durationSeconds,
+        offset_seconds: 0,
+        twitch_url: buildTwitchSegmentUrl(vodId, isLive, 0),
         is_current: isLive,
         game_id: null,
         game_name: null,
@@ -96,6 +106,11 @@ export function calculateActivitySegments(
         ? Math.max(0, Math.floor((endEpoch - startEpoch) / 1000))
         : 0;
 
+    const offsetSeconds =
+      streamStartEpoch && startEpoch
+        ? Math.max(0, Math.floor((startEpoch - streamStartEpoch) / 1000))
+        : 0;
+
     const durationText = formatStreamDuration(
       current.event_timestamp,
       next ? next.event_timestamp : endedAt,
@@ -109,6 +124,8 @@ export function calculateActivitySegments(
       end_time: endTime,
       duration_text: durationText,
       duration_seconds: durationSeconds,
+      offset_seconds: offsetSeconds,
+      twitch_url: buildTwitchSegmentUrl(vodId, isCurrent, offsetSeconds),
       is_current: isCurrent,
       game_id: current.game_id != null ? Number(current.game_id) : null,
       game_name: current.game_name ?? null,
@@ -122,7 +139,7 @@ export function calculateActivitySegments(
 }
 
 /**
- * Maps a raw database row from get_streams_by_date_range or get_stream_by_id
+ * Maps a raw database row from get_streams_by_date_range_v2 or get_stream_by_id_v2
  * into a typed StreamWithActivities domain model.
  */
 export function mapRawStream(raw: any): StreamWithActivities {
@@ -135,6 +152,7 @@ export function mapRawStream(raw: any): StreamWithActivities {
 
   const startedAt = String(raw.started_at);
   const endedAt = raw.ended_at ? String(raw.ended_at) : null;
+  const vodId: string | null = raw.vod_id ? String(raw.vod_id) : null;
 
   const startDatePrefix = startedAt.slice(0, 10);
   const endDatePrefix = endedAt ? endedAt.slice(0, 10) : null;
@@ -142,13 +160,20 @@ export function mapRawStream(raw: any): StreamWithActivities {
     endDatePrefix != null && startDatePrefix !== endDatePrefix;
 
   const isLive = endedAt == null;
-  const segments = calculateActivitySegments(startedAt, endedAt, activities);
+  const segments = calculateActivitySegments(
+    startedAt,
+    endedAt,
+    activities,
+    vodId,
+  );
 
   return {
     id: Number(raw.id),
     started_at: startedAt,
     ended_at: endedAt,
     twitch_id: raw.twitch_id ?? null,
+    vod_id: vodId,
+    twitch_url: buildTwitchStreamUrl(vodId, isLive),
     start_time_text: formatStreamStartTime(startedAt),
     end_time_text: endedAt ? formatStreamStartTime(endedAt) : "En directo",
     spans_next_day: spansNextDay,
@@ -160,7 +185,7 @@ export function mapRawStream(raw: any): StreamWithActivities {
 
 /**
  * Loads and constructs all calendar month data including adjacent padding days,
- * querying streams via atomic RPC get_streams_by_date_range.
+ * querying streams via atomic RPC get_streams_by_date_range_v2.
  * Streams are strictly anchored to the calendar day they started (DATE(started_at)).
  */
 export async function loadStreamsForCalendar(
@@ -181,18 +206,20 @@ export async function loadStreamsForCalendar(
 
   const todayMadridStr = toMadridDateTimeString().slice(0, 10);
 
-  const { data, error } = await client.rpc("get_streams_by_date_range", {
+  const { data, error } = await client.rpc("get_streams_by_date_range_v2", {
     p_start_date: bounds.startDateStr,
     p_end_date: bounds.endDateStr,
   });
 
   if (error) {
-    console.error("Error executing get_streams_by_date_range RPC:", error);
+    console.error("Error executing get_streams_by_date_range_v2 RPC:", error);
   }
 
   const streamsByDate = new Map<string, StreamWithActivities[]>();
 
   if (Array.isArray(data)) {
+    await backfillMissingStreamVods(data);
+
     for (const raw of data) {
       const stream = mapRawStream(raw);
       const inceptionDateStr = stream.started_at.slice(0, 10);
@@ -246,15 +273,17 @@ export async function loadStreamById(
   streamId: number,
 ): Promise<StreamWithActivities | null> {
   const { data, error } = await client
-    .rpc("get_stream_by_id", { p_stream_id: streamId })
+    .rpc("get_stream_by_id_v2", { p_stream_id: streamId })
     .maybeSingle();
 
   if (error) {
-    console.error("Error executing get_stream_by_id RPC:", error);
+    console.error("Error executing get_stream_by_id_v2 RPC:", error);
     return null;
   }
 
   if (!data) return null;
+
+  await backfillMissingStreamVods([data as any]);
 
   return mapRawStream(data);
 }

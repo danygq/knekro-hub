@@ -6,6 +6,7 @@ export interface Stream {
   started_at: string | null;
   ended_at: string | null;
   twitch_id?: string | null;
+  vod_id?: string | null;
 }
 
 export interface RawStreamActivity {
@@ -28,6 +29,8 @@ export interface StreamActivitySegment {
   end_time: string;
   duration_text: string;
   duration_seconds: number;
+  offset_seconds: number;
+  twitch_url: string | null;
   is_current: boolean;
   game_id: number | null;
   game_name: string | null;
@@ -41,6 +44,8 @@ export interface StreamWithActivities {
   started_at: string;
   ended_at: string | null;
   twitch_id: string | null;
+  vod_id: string | null;
+  twitch_url: string | null;
   start_time_text: string;
   end_time_text: string;
   spans_next_day: boolean;
