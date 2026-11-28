@@ -206,3 +206,111 @@ export async function getHelixGameByName(
   const games = await getHelixGames([name], token, clientId);
   return games[0] ?? null;
 }
+
+export interface HelixVideoItem {
+  id: string;
+  stream_id: string | null;
+  user_id: string;
+  user_login: string;
+  user_name: string;
+  title: string;
+  url: string;
+  created_at: string;
+  published_at: string;
+  viewable: string;
+  type: string;
+  duration: string;
+}
+
+export interface HelixVideosResponse {
+  data: HelixVideoItem[];
+  pagination?: {
+    cursor?: string;
+  };
+}
+
+/**
+ * Fetches archived broadcast VODs for a broadcaster from Twitch Helix.
+ * Supports pagination up to `maxPages` (default 1 page of up to 100 items).
+ */
+export async function getHelixArchiveVideos(
+  broadcasterId: string,
+  options?: {
+    first?: number;
+    maxPages?: number;
+    token?: string;
+    clientId?: string;
+  },
+): Promise<HelixVideoItem[]> {
+  const resolvedClientId =
+    options?.clientId ||
+    import.meta?.env?.TWITCH_CLIENT_ID ||
+    process.env.TWITCH_CLIENT_ID;
+
+  if (!resolvedClientId) {
+    throw new Error("Missing TWITCH_CLIENT_ID environment variable");
+  }
+
+  const accessToken =
+    options?.token || (await getTwitchAppAccessToken(resolvedClientId));
+
+  const first = Math.min(100, Math.max(1, options?.first ?? 20));
+  const maxPages = Math.max(1, options?.maxPages ?? 1);
+  const videos: HelixVideoItem[] = [];
+  let cursor: string | undefined;
+
+  for (let page = 0; page < maxPages; page++) {
+    const url = new URL("https://api.twitch.tv/helix/videos");
+    url.searchParams.set("user_id", broadcasterId);
+    url.searchParams.set("type", "archive");
+    url.searchParams.set("first", String(first));
+    if (cursor) {
+      url.searchParams.set("after", cursor);
+    }
+
+    const res = await fetch(url.toString(), {
+      headers: {
+        "Client-Id": resolvedClientId,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(
+        `Failed to fetch Helix archive videos: ${res.status} ${text}`,
+      );
+    }
+
+    const json = (await res.json()) as HelixVideosResponse;
+    if (Array.isArray(json.data)) {
+      videos.push(...json.data);
+    }
+
+    cursor = json.pagination?.cursor;
+    if (!cursor || !json.data || json.data.length < first) {
+      break;
+    }
+  }
+
+  return videos;
+}
+
+/**
+ * Finds the archived Twitch VOD ID corresponding to a live stream's `twitch_id` (`stream_id`).
+ */
+export async function findHelixVodIdForStream(
+  broadcasterId: string,
+  twitchStreamId: string,
+  options?: {
+    first?: number;
+    maxPages?: number;
+    token?: string;
+    clientId?: string;
+  },
+): Promise<string | null> {
+  if (!twitchStreamId) return null;
+  const videos = await getHelixArchiveVideos(broadcasterId, options);
+  const match = videos.find((v) => v.stream_id === twitchStreamId);
+  return match?.id ?? null;
+}

@@ -226,6 +226,28 @@ export function formatStreamDuration(
 }
 
 /**
+ * Formats an elapsed offset in seconds into Twitch VOD `?t=` query format (`1h23m45s`, `15m20s`, `30s`).
+ * Returns `null` when the offset is 0 or negative.
+ */
+export function formatTwitchVodTimestamp(totalSeconds: number): string | null {
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) {
+    return null;
+  }
+
+  const whole = Math.floor(totalSeconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const seconds = whole % 60;
+
+  let result = "";
+  if (hours > 0) result += `${hours}h`;
+  if (minutes > 0 || hours > 0) result += `${minutes}m`;
+  result += `${seconds}s`;
+
+  return result;
+}
+
+/**
  * Formats a duration in seconds into Spanish concise string.
  * Examples: "7 h 1 min", "45 min", "20 secs".
  */

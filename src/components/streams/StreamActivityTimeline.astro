@@ -1,6 +1,6 @@
 ---
 import type { StreamActivitySegment } from "@/types/streams";
-import { ChevronRight, Star, Tv } from "@lucide/astro";
+import { ChevronRight, Play, Star, Tv } from "@lucide/astro";
 
 interface Props {
   segments: StreamActivitySegment[];
@@ -34,12 +34,27 @@ const { segments } = Astro.props;
           </span>
         </div>
 
-        <!-- Category Title -->
-        <div class="flex items-center gap-2">
-          <Tv class="size-4 text-(--knk-text-muted) shrink-0" />
-          <span class="text-sm font-semibold text-(--knk-text)">
-            {segment.category_name}
-          </span>
+        <!-- Category Title & Watch Action -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <Tv class="size-4 text-(--knk-text-muted) shrink-0" />
+            <span class="text-sm font-semibold text-(--knk-text) truncate">
+              {segment.category_name}
+            </span>
+          </div>
+
+          {segment.twitch_url && (
+            <a
+              href={segment.twitch_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[11px] font-semibold bg-(--knk-twitch)/15 hover:bg-(--knk-twitch)/25 text-purple-200 border border-(--knk-twitch)/40 hover:border-(--knk-twitch) transition-colors shrink-0"
+              title="Ver esta sección en Twitch"
+            >
+              <Play class="size-3 fill-current" />
+              <span>Ver</span>
+            </a>
+          )}
         </div>
 
         <!-- Joined Game Card (if cataloged) -->

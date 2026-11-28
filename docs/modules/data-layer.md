@@ -1,7 +1,7 @@
 ---
 module: data-layer
 owner_area: backend
-last_verified_against_commit: d3a1479
+last_verified_against_commit: d39529f
 depends_on: []
 ---
 
@@ -29,14 +29,16 @@ create table public.streams
     started_at timestamp without time zone             null default ((now() AT TIME ZONE 'Europe/Madrid'::text))::timestamp without time zone,
     ended_at   timestamp without time zone             null,
     twitch_id  text                                    null,
+    vod_id     text                                    null,
     constraint streams_pkey primary key (id),
     constraint streams_twitch_id_key unique (twitch_id)
 ) TABLESPACE pg_default;
 ```
 
 - Public read-only policy enabled (`SELECT` for `anon, authenticated`).
-- Writes are restricted to server-side webhook processing using `createSupabaseAdminClient()`.
+- Writes are restricted to server-side webhook processing and lazy VOD backfill using `createSupabaseAdminClient()`.
 - `twitch_id` stores Twitch's opaque broadcast stream ID (`event.id` from `stream.online` and `stream.offline`), ensuring idempotency and direct row targeting via the `streams_twitch_id_key` unique constraint.
+- `vod_id` stores the archived Twitch VOD ID resolved from Helix `GET /helix/videos` (`video.stream_id = streams.twitch_id`), powering direct `https://www.twitch.tv/videos/<vod_id>` links and timestamped `?t=` segment links.
 - `started_at` captures the timestamp from Twitch's `stream.online` event payload (`event.started_at`) normalized into Europe/Madrid wall-clock time (`toMadridDateTimeString`), while `created_at` records the row insertion timestamp in Postgres (`default now()`).
 - `ended_at` records the conclusion timestamp normalized into Europe/Madrid wall-clock time when Twitch's `stream.offline` event is processed.
 
