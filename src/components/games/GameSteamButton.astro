@@ -1,8 +1,9 @@
 ---
 import { STEAM_STORE_APP_BASE_URL } from "@/lib/steam-tags";
 import SteamLogo from "@/components/icons/SteamLogo.astro";
+import GameEditButton from "@/components/games/GameEditButton.astro";
 import Spinner from "@/components/Spinner.astro";
-import { ExternalLink, Pencil, Trash2, X } from "@lucide/astro";
+import { ExternalLink, Trash2, X } from "@lucide/astro";
 
 interface Props {
   gameId: number;
@@ -50,16 +51,11 @@ const steamUrl = hasSteamId
     )}
 
     {canEdit && (
-      <button
-        type="button"
+      <GameEditButton
         @click="open = !open"
-        class="inline-flex items-center justify-center p-2 rounded bg-(--knk-surface-2) hover:bg-(--knk-surface-3) text-(--knk-text-muted) hover:text-(--knk-primary) border border-(--knk-line) hover:border-(--knk-primary)/50 transition-colors cursor-pointer shrink-0"
         title={hasSteamId ? "Editar Steam ID" : "Vincular Steam ID"}
-        aria-label={hasSteamId ? "Editar Steam ID" : "Vincular Steam ID"}
         :aria-expanded="open"
-      >
-        <Pencil class="size-3.5" />
-      </button>
+      />
     )}
   </div>
 

@@ -1,6 +1,7 @@
 ---
 import type { GameStatus } from "@/types";
-import { Check, Pencil } from "@lucide/astro";
+import GameEditButton from "@/components/games/GameEditButton.astro";
+import { Check } from "@lucide/astro";
 import Spinner from "@/components/Spinner.astro";
 
 interface Props {
@@ -41,16 +42,11 @@ const {
     </span>
 
     <div class="relative inline-flex items-center">
-      <button
-        type="button"
+      <GameEditButton
         @click="open = !open"
-        class="inline-flex items-center justify-center p-1 rounded hover:bg-(--knk-surface-3) text-(--knk-text-muted) hover:text-(--knk-primary) transition-colors cursor-pointer"
         title="Editar estado del juego"
-        aria-label="Editar estado del juego"
         :aria-expanded="open"
-      >
-        <Pencil class="size-3.5" />
-      </button>
+      />
 
       <!-- Dropdown Popover -->
       <div

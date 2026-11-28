@@ -1,0 +1,46 @@
+---
+import { authorizeGameEditorRequest, updateGameCoverUrl } from "@/lib/games";
+import GameCoverEditor from "@/components/games/GameCoverEditor.astro";
+
+const auth = await authorizeGameEditorRequest(Astro.request, Astro.locals);
+if (!auth.ok) {
+  return auth.response;
+}
+
+const rawCoverUrl = auth.form.get("cover_url");
+const trimmedCoverUrl =
+  typeof rawCoverUrl === "string" ? rawCoverUrl.trim() : "";
+
+let coverUrl: string | null = null;
+if (trimmedCoverUrl !== "") {
+  try {
+    const parsed = new URL(trimmedCoverUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return new Response(
+        "La URL de la portada debe usar el protocolo HTTP o HTTPS",
+        { status: 400 },
+      );
+    }
+    coverUrl = parsed.toString();
+  } catch {
+    return new Response("La URL de la portada no es un enlace válido", {
+      status: 400,
+    });
+  }
+}
+
+const result = await updateGameCoverUrl(auth.dbClient, auth.gameId, coverUrl);
+
+if (!result.success) {
+  return new Response(result.error || "Error al actualizar la portada", {
+    status: result.status ?? 500,
+  });
+}
+---
+
+<GameCoverEditor
+  gameId={result.gameId}
+  coverUrl={result.coverUrl}
+  name={result.name}
+  canEdit={true}
+/>

@@ -1,0 +1,108 @@
+---
+import Spinner from "@/components/Spinner.astro";
+import { X } from "@lucide/astro";
+
+interface Props {
+  title: string;
+  action: string;
+  target: string;
+  formRef: string;
+  gameId: number;
+  errorFallback: string;
+  afterSuccess?: string;
+  class?: string;
+}
+
+const {
+  title,
+  action,
+  target,
+  formRef,
+  gameId,
+  errorFallback,
+  afterSuccess = "",
+  class: className = "left-0 right-0 top-full mt-2",
+} = Astro.props;
+
+const safeFallback = JSON.stringify(errorFallback);
+const afterRequestHandler = `isSubmitting = false; if ($event.detail.failed) { errorMsg = $event.detail.xhr?.responseText || ${safeFallback}; }${afterSuccess ? ` else { ${afterSuccess} }` : ""}`;
+---
+
+<div
+  x-show="open"
+  x-cloak
+  @click.outside="open = false"
+  @keydown.escape.window="open = false"
+  x-transition:enter="transition ease-out duration-100"
+  x-transition:enter-start="opacity-0 scale-95"
+  x-transition:enter-end="opacity-100 scale-100"
+  x-transition:leave="transition ease-in duration-75"
+  x-transition:leave-start="opacity-100 scale-100"
+  x-transition:leave-end="opacity-0 scale-95"
+  class:list={[
+    "absolute z-50 p-3 rounded-lg bg-(--knk-surface-2) border border-(--knk-line) shadow-2xl",
+    className,
+  ]}
+>
+  <div class="flex items-center justify-between pb-2 mb-2 border-b border-(--knk-line)">
+    <span class="text-xs font-semibold text-(--knk-text)">{title}</span>
+    <button
+      type="button"
+      @click="open = false"
+      class="text-(--knk-text-muted) hover:text-(--knk-text) p-0.5 rounded cursor-pointer transition-colors"
+      aria-label="Cerrar"
+    >
+      <X class="size-3.5" />
+    </button>
+  </div>
+
+  <form
+    x-ref={formRef}
+    hx-post={action}
+    hx-target={target}
+    hx-swap="outerHTML"
+    @htmx:before-request="isSubmitting = true; errorMsg = ''"
+    @htmx:after-request={afterRequestHandler}
+    class="flex flex-col gap-2.5"
+  >
+    <input type="hidden" name="game_id" value={gameId} />
+
+    <slot />
+
+    <p
+      x-show="errorMsg"
+      x-cloak
+      x-text="errorMsg"
+      class="text-[11px] text-red-400 leading-snug"
+    />
+
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-(--knk-line)/60">
+      <slot name="extra-actions">
+        <div />
+      </slot>
+
+      <div class="flex items-center gap-1.5 ml-auto">
+        <button
+          type="button"
+          @click="open = false"
+          :disabled="isSubmitting"
+          class="px-2.5 py-1 text-[11px] text-(--knk-text-muted) hover:text-(--knk-text) rounded hover:bg-(--knk-bg)/50 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          :disabled="isSubmitting"
+          class="inline-flex items-center justify-center gap-1.5 px-3 py-1 text-[11px] font-semibold text-white bg-(--knk-primary) hover:bg-(--knk-primary)/90 rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+        >
+          <span x-show="isSubmitting" x-cloak class="inline-flex">
+            <Spinner class="size-3 text-white" />
+          </span>
+          <span x-text="isSubmitting ? 'Guardando...' : 'Guardar'">
+            Guardar
+          </span>
+        </button>
+      </div>
+    </div>
+  </form>
+</div>

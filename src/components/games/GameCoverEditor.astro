@@ -1,0 +1,107 @@
+---
+import GameCover from "@/components/games/GameCover.astro";
+import GameEditPopover from "@/components/games/GameEditPopover.astro";
+import { Pencil, Trash2 } from "@lucide/astro";
+
+interface Props {
+  gameId: number;
+  coverUrl: string | null;
+  name: string;
+  canEdit: boolean;
+}
+
+const { gameId, coverUrl, name, canEdit } = Astro.props;
+const currentCoverUrl = coverUrl ?? "";
+const hasCover = currentCoverUrl.trim().length > 0;
+---
+
+{!canEdit ? (
+  <div class="knk-detail-cover knk-grid-bg relative rounded-xs shadow-lg">
+    <GameCover coverUrl={coverUrl} name={name} loading="eager" />
+  </div>
+) : (
+  <div
+    id="game-cover-editor"
+    class="relative"
+    x-data={JSON.stringify({
+      open: false,
+      isSubmitting: false,
+      initialCoverUrl: currentCoverUrl,
+      coverUrlInput: currentCoverUrl,
+      errorMsg: "",
+    })}
+  >
+    <div class="knk-detail-cover knk-grid-bg relative rounded-xs shadow-lg group">
+      <GameCover coverUrl={coverUrl} name={name} loading="eager" />
+
+      <div
+        class="absolute inset-0 z-10 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150"
+        :class="{ 'opacity-100': open }"
+      >
+        <button
+          type="button"
+          @click="open = !open; if (open) { coverUrlInput = initialCoverUrl; errorMsg = ''; $nextTick(() => $refs.coverInput?.focus()); }"
+          class="knk-notch-sm inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-(--knk-bg)/90 hover:bg-(--knk-surface-2) text-(--knk-text) hover:text-(--knk-primary) border border-(--knk-line) hover:border-(--knk-primary)/60 shadow-lg transition-colors cursor-pointer"
+          title={
+            hasCover ? "Editar portada del juego" : "Añadir portada del juego"
+          }
+          aria-label={
+            hasCover ? "Editar portada del juego" : "Añadir portada del juego"
+          }
+          :aria-expanded="open"
+        >
+          <Pencil class="size-3.5" />
+          <span>Editar</span>
+        </button>
+      </div>
+    </div>
+
+    <GameEditPopover
+      title={hasCover ? "Modificar portada" : "Añadir portada"}
+      action="/api/games/cover"
+      target="#game-cover-editor"
+      formRef="coverForm"
+      gameId={gameId}
+      errorFallback="Error al actualizar la portada"
+      class="left-1/2 -translate-x-1/2 lg:left-0 lg:translate-x-0 top-full mt-2 w-72 max-w-[calc(100vw-2rem)]"
+    >
+      <div>
+        <label
+          for={`game-cover-input-${gameId}`}
+          class="block text-[11px] font-medium text-(--knk-text-muted) mb-1"
+        >
+          Enlace de la portada (URL)
+        </label>
+        <input
+          id={`game-cover-input-${gameId}`}
+          type="url"
+          name="cover_url"
+          x-ref="coverInput"
+          x-model="coverUrlInput"
+          placeholder="https://ejemplo.com/portada.jpg"
+          class="w-full px-2.5 py-1.5 text-xs rounded bg-(--knk-surface) text-(--knk-text) border border-(--knk-line) focus:border-(--knk-primary) focus:outline-none font-mono"
+          :disabled="isSubmitting"
+        />
+      </div>
+
+      <p class="text-[10px] text-(--knk-text-faint) leading-relaxed">
+        Introduce la URL directa de la imagen. Si se deja en blanco, se
+        eliminará la portada actual.
+      </p>
+
+      {hasCover && (
+        <button
+          slot="extra-actions"
+          type="button"
+          @click="coverUrlInput = ''; $nextTick(() => $refs.coverForm.requestSubmit())"
+          :disabled="isSubmitting"
+          class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-red-400 hover:text-red-300 hover:bg-red-950/30 rounded border border-red-900/40 transition-colors cursor-pointer disabled:opacity-50"
+          title="Eliminar portada"
+        >
+          <Trash2 class="size-3" />
+          <span>Quitar</span>
+        </button>
+      )}
+    </GameEditPopover>
+  </div>
+)}

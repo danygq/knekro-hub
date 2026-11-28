@@ -1,0 +1,25 @@
+---
+import { Pencil } from "@lucide/astro";
+import type { HTMLAttributes } from "astro/types";
+
+interface Props extends HTMLAttributes<"button"> {
+  title: string;
+  ariaLabel?: string;
+  [key: string]: unknown;
+}
+
+const { title, ariaLabel = title, class: className, ...attrs } = Astro.props;
+---
+
+<button
+  type="button"
+  class:list={[
+    "inline-flex items-center justify-center p-2 rounded bg-(--knk-surface-2) hover:bg-(--knk-surface-3) text-(--knk-text-muted) hover:text-(--knk-primary) border border-(--knk-line) hover:border-(--knk-primary)/50 transition-colors cursor-pointer shrink-0",
+    className,
+  ]}
+  title={title}
+  aria-label={ariaLabel}
+  {...attrs}
+>
+  <Pencil class="size-3.5" />
+</button>
