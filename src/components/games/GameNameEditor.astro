@@ -47,7 +47,6 @@ const { gameId, name, canEdit } = Astro.props;
       title="Editar nombre"
       action="/api/games/name"
       target="#game-name-editor"
-      indicatorId="name-submit-indicator"
       formRef="nameForm"
       gameId={gameId}
       errorFallback="Error al actualizar el nombre"

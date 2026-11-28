@@ -6,7 +6,6 @@ interface Props {
   title: string;
   action: string;
   target: string;
-  indicatorId: string;
   formRef: string;
   gameId: number;
   errorFallback: string;
@@ -18,7 +17,6 @@ const {
   title,
   action,
   target,
-  indicatorId,
   formRef,
   gameId,
   errorFallback,
@@ -63,7 +61,6 @@ const afterRequestHandler = `isSubmitting = false; if ($event.detail.failed) { e
     hx-post={action}
     hx-target={target}
     hx-swap="outerHTML"
-    hx-indicator={`#${indicatorId}`}
     @htmx:before-request="isSubmitting = true; errorMsg = ''"
     @htmx:after-request={afterRequestHandler}
     class="flex flex-col gap-2.5"
@@ -79,7 +76,7 @@ const afterRequestHandler = `isSubmitting = false; if ($event.detail.failed) { e
       class="text-[11px] text-red-400 leading-snug"
     />
 
-    <div class="flex items-center justify-between gap-2 pt-1 border-t border-(--knk-line)/60">
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-(--knk-line)/60">
       <slot name="extra-actions">
         <div />
       </slot>
@@ -89,16 +86,16 @@ const afterRequestHandler = `isSubmitting = false; if ($event.detail.failed) { e
           type="button"
           @click="open = false"
           :disabled="isSubmitting"
-          class="px-2.5 py-1 text-[11px] text-(--knk-text-muted) hover:text-(--knk-text) rounded hover:bg-(--knk-bg)/50 transition-colors cursor-pointer"
+          class="px-2.5 py-1 text-[11px] text-(--knk-text-muted) hover:text-(--knk-text) rounded hover:bg-(--knk-bg)/50 transition-colors cursor-pointer whitespace-nowrap"
         >
           Cancelar
         </button>
         <button
           type="submit"
           :disabled="isSubmitting"
-          class="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold text-white bg-(--knk-primary) hover:bg-(--knk-primary)/90 rounded transition-colors cursor-pointer disabled:opacity-50"
+          class="inline-flex items-center justify-center gap-1.5 px-3 py-1 text-[11px] font-semibold text-white bg-(--knk-primary) hover:bg-(--knk-primary)/90 rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
         >
-          <span id={indicatorId} class="htmx-indicator">
+          <span x-show="isSubmitting" x-cloak class="inline-flex">
             <Spinner class="size-3 text-white" />
           </span>
           <span x-text="isSubmitting ? 'Guardando...' : 'Guardar'">

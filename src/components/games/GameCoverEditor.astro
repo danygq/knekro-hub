@@ -60,10 +60,10 @@ const hasCover = currentCoverUrl.trim().length > 0;
       title={hasCover ? "Modificar portada" : "Añadir portada"}
       action="/api/games/cover"
       target="#game-cover-editor"
-      indicatorId="cover-submit-indicator"
       formRef="coverForm"
       gameId={gameId}
       errorFallback="Error al actualizar la portada"
+      class="left-1/2 -translate-x-1/2 lg:left-0 lg:translate-x-0 top-full mt-2 w-72 max-w-[calc(100vw-2rem)]"
     >
       <div>
         <label
