@@ -6,10 +6,10 @@ import GameSteamButton from "@/components/games/GameSteamButton.astro";
 import GameDetailTags from "@/components/games/GameDetailTags.astro";
 import GameDetailVoting from "@/components/games/GameDetailVoting.astro";
 import GameStatusEditor from "@/components/games/GameStatusEditor.astro";
+import GameStreamHistory from "@/components/games/GameStreamHistory.astro";
 import { loadGameById, loadGameStatuses } from "@/lib/games";
 import { userHasAnyRole } from "@/lib/roles";
-import { formatStreamDate } from "@/lib/time";
-import { ChevronLeft, Tv } from "@lucide/astro";
+import { ChevronLeft } from "@lucide/astro";
 import "@/styles/pages/game-detail.css";
 
 const idParam = Astro.params.id;
@@ -27,7 +27,9 @@ if (
 const dbClient = Astro.locals.supabase;
 const user = Astro.locals.user;
 
-const game = await loadGameById(dbClient, gameId, user?.id);
+const game = await loadGameById(dbClient, gameId, user?.id, {
+  backfillVods: true,
+});
 
 if (!game) {
   return Astro.rewrite("/404");
@@ -118,52 +120,7 @@ const statuses = canEdit ? await loadGameStatuses(dbClient) : [];
       <GameDetailVoting game={game} user={user} />
 
       <!-- Stream Play History Timeline -->
-      <section class="p-5 sm:p-6 rounded-lg bg-(--knk-surface) border border-(--knk-line)">
-        <div class="flex items-center justify-between gap-4 mb-5 pb-3 border-b border-(--knk-line)">
-          <div class="flex items-center gap-2.5">
-            <Tv class="size-5 text-(--knk-primary)" />
-            <h2 class="font-(--font-display) text-lg sm:text-xl font-bold tracking-tight">
-              Emisiones en directo
-            </h2>
-          </div>
-          <span class="text-xs text-(--knk-text-faint)">
-            {game.recent_plays.length === 0
-              ? "Sin emisiones registradas"
-              : game.recent_plays.length === 1
-                ? "Última emisión"
-                : `Últimas ${game.recent_plays.length} emisiones`}
-          </span>
-        </div>
-
-        {game.recent_plays.length > 0 ? (
-          <div class="knk-stream-timeline">
-            {game.recent_plays.map((play) => {
-              const dateFormatted = formatStreamDate(
-                play.event_timestamp || play.created_at,
-              );
-              return (
-                <div class="knk-timeline-item">
-                  <div class="knk-timeline-dot" />
-                  <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-                    <span class="text-sm font-medium text-(--knk-text)">
-                      {play.category_name || game.name}
-                    </span>
-                    <span class="text-xs text-(--knk-text-muted) font-mono">
-                      {dateFormatted}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div class="py-8 text-center">
-            <p class="text-sm text-(--knk-text-muted)">
-              No hay registros de emisiones de este juego.
-            </p>
-          </div>
-        )}
-      </section>
+      <GameStreamHistory plays={game.recent_plays} />
     </div>
   </div>
 </Layout>
