@@ -18,6 +18,7 @@ export const GET: APIRoute = async ({ locals, site, url }) => {
     { path: "", changefreq: "daily", priority: "1.0" },
     { path: "/games", changefreq: "daily", priority: "0.9" },
     { path: "/streams", changefreq: "daily", priority: "0.8" },
+    { path: "/ranking", changefreq: "weekly", priority: "0.8" },
   ];
 
   let games: {
@@ -30,9 +31,13 @@ export const GET: APIRoute = async ({ locals, site, url }) => {
     started_at: string | null;
     created_at: string | null;
   }[] = [];
+  let rankingCategories: {
+    slug: string;
+    created_at: string | null;
+  }[] = [];
 
   try {
-    const [gamesRes, streamsRes] = await Promise.all([
+    const [gamesRes, streamsRes, rankingCategoriesRes] = await Promise.all([
       dbClient
         .from("games")
         .select("id, last_played_at, created_at")
@@ -41,6 +46,10 @@ export const GET: APIRoute = async ({ locals, site, url }) => {
         .from("streams")
         .select("id, started_at, created_at")
         .order("started_at", { ascending: false }),
+      dbClient
+        .from("ranking_categories")
+        .select("slug, created_at")
+        .order("id", { ascending: true }),
     ]);
 
     if (gamesRes.data) {
@@ -48,6 +57,9 @@ export const GET: APIRoute = async ({ locals, site, url }) => {
     }
     if (streamsRes.data) {
       streams = streamsRes.data as typeof streams;
+    }
+    if (rankingCategoriesRes.data) {
+      rankingCategories = rankingCategoriesRes.data as typeof rankingCategories;
     }
   } catch (err) {
     console.error("Error generating dynamic sitemap entries:", err);
@@ -60,6 +72,15 @@ export const GET: APIRoute = async ({ locals, site, url }) => {
     <loc>${baseUrl}${route.path}</loc>
     <changefreq>${route.changefreq}</changefreq>
     <priority>${route.priority}</priority>
+  </url>`);
+  }
+
+  for (const cat of rankingCategories) {
+    const lastmod = formatLastmod(cat.created_at);
+    urls.push(`  <url>
+    <loc>${baseUrl}/ranking/${cat.slug}</loc>${lastmod ? `\n    <lastmod>${lastmod}</lastmod>` : ""}
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
   </url>`);
   }
 

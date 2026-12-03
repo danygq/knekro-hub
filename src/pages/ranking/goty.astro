@@ -2,54 +2,38 @@
 import Layout from "@/layouts/Layout.astro";
 import RankingSectionLayout from "@/components/ranking/RankingSectionLayout.astro";
 import RankingPodiumScript from "@/components/ranking/RankingPodiumScript.astro";
-import {
-  loadRankingCategoryBySlug,
-  loadPodiumGames,
-  loadRankingSearchGames,
-} from "@/lib/ranking";
+import { loadRankingCategoryPageData } from "@/lib/ranking";
 import "@/styles/pages/ranking.css";
 
 const dbClient = Astro.locals.supabase;
 const user = Astro.locals.user;
 
-// Authorization: Authenticated users only. Redirect unauthorized requests to "/"
-if (!user) {
-  return Astro.redirect("/");
-}
-
-const CATEGORY_SLUG = "goty";
-const category = await loadRankingCategoryBySlug(dbClient, CATEGORY_SLUG);
+const pageData = await loadRankingCategoryPageData(dbClient, {
+  slug: "goty",
+  year: 2026,
+  userId: user?.id,
+});
 
 // Fallback in case category is missing from DB
-if (!category) {
+if (!pageData) {
   return Astro.redirect("/ranking");
 }
 
-const currentYear = 2026;
-const podiumItems = await loadPodiumGames(
-  dbClient,
-  category.id,
-  currentYear,
-  user.id,
-);
-const { games: initialGames, total: totalGames } = await loadRankingSearchGames(
-  dbClient,
-  { limit: 24 },
-);
+const { category, year, podiumItems, initialGames, totalGames } = pageData;
 ---
 
 <Layout
   user={user}
-  title={`Ranking ${category.name} ${currentYear}`}
-  description={`Votación y ranking de ${category.name} ${currentYear} en Knekro Hub.`}
-  noindex={true}
+  title={`Ranking ${category.name} ${year}`}
+  description={`Votación y ranking de ${category.name} ${year} en Knekro Hub.`}
 >
   <RankingSectionLayout
     category={category}
-    year={currentYear}
+    year={year}
     podiumItems={podiumItems}
     initialGames={initialGames}
     totalGames={totalGames}
+    isAuthenticated={Boolean(user)}
   />
 </Layout>
 

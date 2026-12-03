@@ -2,10 +2,75 @@
   import htmx from "htmx.org";
   import Alpine from "alpinejs";
   import Sortable from "sortablejs";
+  import type { LocalPodiumPlacement } from "@/lib/ranking";
+  import {
+    assignLocalPodiumGame,
+    getLocalPodiumItems,
+    removeLocalPodiumGame,
+  } from "@/lib/rankingLocalStorage";
 
   (window as any).Alpine = Alpine;
   (window as any).htmx = htmx;
   (window as any).Sortable = Sortable;
+
+  function getPodiumContext(): {
+    wrapper: HTMLElement | null;
+    isAuthenticated: boolean;
+    categoryId: number;
+    year: number;
+  } {
+    const wrapper = document.getElementById("ranking-podium-wrapper");
+    return {
+      wrapper,
+      isAuthenticated: wrapper?.dataset.authenticated === "true",
+      categoryId: Number(wrapper?.dataset.categoryId ?? "0"),
+      year: Number(wrapper?.dataset.year ?? "2026"),
+    };
+  }
+
+  function applyPodiumHtml(html: string) {
+    const wrapper = document.getElementById("ranking-podium-wrapper");
+    if (wrapper) {
+      wrapper.innerHTML = html;
+      initPodiumSortables();
+    }
+  }
+
+  async function renderGuestPodium(
+    categoryId: number,
+    year: number,
+    items: LocalPodiumPlacement[],
+  ): Promise<boolean> {
+    const res = await fetch("/api/ranking/podium-preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ categoryId, year, items }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error ?? "Error al actualizar el podio local");
+      return false;
+    }
+
+    const html = await res.text();
+    applyPodiumHtml(html);
+    return true;
+  }
+
+  async function hydrateGuestPodiumIfNeeded() {
+    const { isAuthenticated, categoryId, year } = getPodiumContext();
+    if (isAuthenticated || !categoryId) return;
+
+    const items = getLocalPodiumItems(categoryId, year);
+    if (items.length === 0) return;
+
+    try {
+      await renderGuestPodium(categoryId, year, items);
+    } catch (e) {
+      console.error("Error hydrating guest podium from localStorage:", e);
+    }
+  }
 
   // --- Auto-scroll to Podium Logic ---
   let isScrollingToPodium = false;
@@ -158,9 +223,40 @@
     setTimeout(initPodiumSortables, 30);
   });
 
-  document.addEventListener("DOMContentLoaded", () => {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      setTimeout(initPodiumSortables, 50);
+      void hydrateGuestPodiumIfNeeded();
+    });
+  } else {
     setTimeout(initPodiumSortables, 50);
-  });
+    void hydrateGuestPodiumIfNeeded();
+  }
+
+  async function postAuthenticatedPodium(
+    payload: Record<string, unknown>,
+    fallbackError: string,
+  ) {
+    const res = await fetch("/api/ranking/podium", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/auth/session-expired";
+      return;
+    }
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error ?? fallbackError);
+      return;
+    }
+
+    const html = await res.text();
+    applyPodiumHtml(html);
+  }
 
   // Global Podium Handlers
   (window as any).handlePodiumDrop = async (
@@ -169,30 +265,17 @@
     categoryId: number,
     year: number,
   ) => {
+    const { isAuthenticated } = getPodiumContext();
+
     try {
-      const res = await fetch("/api/ranking/podium", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "assign",
-          gameId,
-          rank,
-          categoryId,
-          year,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        alert(err.error ?? "Error al actualizar el podio");
-        return;
-      }
-
-      const html = await res.text();
-      const wrapper = document.getElementById("ranking-podium-wrapper");
-      if (wrapper) {
-        wrapper.innerHTML = html;
-        initPodiumSortables();
+      if (isAuthenticated) {
+        await postAuthenticatedPodium(
+          { action: "assign", gameId, rank, categoryId, year },
+          "Error al actualizar el podio",
+        );
+      } else {
+        const items = assignLocalPodiumGame(categoryId, year, gameId, rank);
+        await renderGuestPodium(categoryId, year, items);
       }
     } catch (e) {
       console.error("Error updating podium:", e);
@@ -204,29 +287,17 @@
     categoryId: number,
     year: number,
   ) => {
+    const { isAuthenticated } = getPodiumContext();
+
     try {
-      const res = await fetch("/api/ranking/podium", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "remove",
-          rank,
-          categoryId,
-          year,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        alert(err.error ?? "Error al quitar el juego del podio");
-        return;
-      }
-
-      const html = await res.text();
-      const wrapper = document.getElementById("ranking-podium-wrapper");
-      if (wrapper) {
-        wrapper.innerHTML = html;
-        initPodiumSortables();
+      if (isAuthenticated) {
+        await postAuthenticatedPodium(
+          { action: "remove", rank, categoryId, year },
+          "Error al quitar el juego del podio",
+        );
+      } else {
+        const items = removeLocalPodiumGame(categoryId, year, rank);
+        await renderGuestPodium(categoryId, year, items);
       }
     } catch (e) {
       console.error("Error removing game from podium:", e);
