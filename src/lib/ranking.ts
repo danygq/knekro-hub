@@ -98,6 +98,129 @@ export async function loadPodiumGames(
   return (data as unknown as RankingGameItem[]) ?? [];
 }
 
+export interface LocalPodiumPlacement {
+  rank: 1 | 2 | 3;
+  gameId: number;
+}
+
+/**
+ * Resolves public game metadata for a set of local/guest podium placements
+ * without touching `ranking_items`.
+ */
+export async function loadPodiumGamesByIds(
+  client: SupabaseClient,
+  categoryId: number,
+  year: number,
+  items: LocalPodiumPlacement[],
+): Promise<RankingGameItem[]> {
+  if (items.length === 0) return [];
+
+  const uniqueGameIds = Array.from(new Set(items.map((item) => item.gameId)));
+
+  const { data, error } = await client
+    .from("games")
+    .select(
+      "id, name, cover_url, avg_vote, vote_count, status:game_status!game_status_id(id, name)",
+    )
+    .in("id", uniqueGameIds);
+
+  if (error) {
+    console.error("Error fetching games for podium preview:", error);
+    return [];
+  }
+
+  const gamesById = new Map<number, RankingGameItem["game"]>();
+  for (const row of (data ?? []) as any[]) {
+    const rawStatus = Array.isArray(row.status) ? row.status[0] : row.status;
+    gamesById.set(Number(row.id), {
+      id: Number(row.id),
+      name: String(row.name),
+      cover_url: row.cover_url ?? null,
+      avg_vote: row.avg_vote != null ? Number(row.avg_vote) : null,
+      vote_count: row.vote_count != null ? Number(row.vote_count) : null,
+      status: rawStatus
+        ? { id: Number(rawStatus.id), name: String(rawStatus.name) }
+        : null,
+    });
+  }
+
+  return items
+    .slice()
+    .sort((a, b) => a.rank - b.rank)
+    .flatMap((item) => {
+      const game = gamesById.get(item.gameId);
+      if (!game) return [];
+      return [
+        {
+          id: item.rank,
+          user_id: "guest",
+          year,
+          category_id: categoryId,
+          game_id: item.gameId,
+          rank: item.rank,
+          game,
+        },
+      ];
+    });
+}
+
+export interface RankingCategoryPageData {
+  category: RankingCategory;
+  year: number;
+  podiumItems: RankingGameItem[];
+  initialGames: GameDetails[];
+  totalGames: number;
+}
+
+/**
+ * Loads category metadata, initial game pool, and user podium items (only when authenticated)
+ * for any ranking category page.
+ */
+export async function loadRankingCategoryPageData(
+  client: SupabaseClient,
+  options: {
+    slug: string;
+    year?: number;
+    userId?: string;
+    includedStatusIds?: number[];
+    includedTagIds?: number[];
+    tagMode?: "and" | "any";
+  },
+): Promise<RankingCategoryPageData | null> {
+  const {
+    slug,
+    year = 2026,
+    userId,
+    includedStatusIds = [],
+    includedTagIds = [],
+    tagMode = "and",
+  } = options;
+
+  const category = await loadRankingCategoryBySlug(client, slug);
+  if (!category) return null;
+
+  const [podiumItems, { games: initialGames, total: totalGames }] =
+    await Promise.all([
+      userId
+        ? loadPodiumGames(client, category.id, year, userId)
+        : Promise.resolve([]),
+      loadRankingSearchGames(client, {
+        limit: 24,
+        includedStatusIds,
+        includedTagIds,
+        tagMode,
+      }),
+    ]);
+
+  return {
+    category,
+    year,
+    podiumItems,
+    initialGames,
+    totalGames,
+  };
+}
+
 /**
  * Searches and paginates games for the ranking assignable pool.
  * Delegates to {@link fetchGames} (backed by the `get_user_games` RPC) so that

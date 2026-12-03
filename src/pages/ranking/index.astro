@@ -7,11 +7,6 @@ import "@/styles/pages/ranking.css";
 const dbClient = Astro.locals.supabase;
 const user = Astro.locals.user;
 
-// Authorization: Authenticated users only. Redirect unauthorized requests to "/"
-if (!user) {
-  return Astro.redirect("/");
-}
-
 const categories = await loadRankingCategories(dbClient);
 ---
 
@@ -19,7 +14,6 @@ const categories = await loadRankingCategories(dbClient);
   user={user}
   title="Rankings de la Comunidad"
   description="Categorías y rankings de la comunidad de Knekro."
-  noindex={true}
 >
-  <RankingHub categories={categories} />
+  <RankingHub categories={categories} isAuthenticated={Boolean(user)} />
 </Layout>

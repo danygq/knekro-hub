@@ -4,12 +4,6 @@ import RankingSentinel from "@/components/ranking/RankingSentinel.astro";
 import { loadRankingSearchGames } from "@/lib/ranking";
 
 const dbClient = Astro.locals.supabase;
-const user = Astro.locals.user;
-
-// Verify authenticated access
-if (!user) {
-  return new Response("Unauthorized", { status: 401 });
-}
 
 const q = (Astro.url.searchParams.get("q") ?? "").trim();
 const categoryId = Number(Astro.url.searchParams.get("category_id") ?? "1");

@@ -1,6 +1,7 @@
 ---
 import type { GameDetails, RankingCategory } from "@/types";
 import type { RankingGameItem } from "@/lib/ranking";
+import { Info } from "@lucide/astro";
 import RankingBackButton from "./RankingBackButton.astro";
 import RankingPodium from "./RankingPodium.astro";
 import RankingSearch from "./RankingSearch.astro";
@@ -13,6 +14,7 @@ interface Props {
   podiumItems: RankingGameItem[];
   initialGames: GameDetails[];
   totalGames: number;
+  isAuthenticated?: boolean;
   statusIds?: number[];
   tagIds?: number[];
   tagMode?: "and" | "any";
@@ -24,6 +26,7 @@ const {
   podiumItems,
   initialGames,
   totalGames,
+  isAuthenticated = false,
   statusIds = [],
   tagIds = [],
   tagMode = "and",
@@ -53,10 +56,25 @@ const hasMore = initialGames.length < totalGames;
         )}
       </div>
     </div>
+
+    {!isAuthenticated && (
+      <div class="mt-4 inline-flex items-start sm:items-center gap-2.5 px-3.5 py-2.5 text-xs text-(--knk-text-muted) bg-(--knk-surface) border border-(--knk-line) knk-notch-sm">
+        <Info class="size-4 shrink-0 text-(--knk-primary) mt-0.5 sm:mt-0" />
+        <span>
+          Modo invitado: este podio se guarda en este navegador. Inicia sesión
+          con Twitch para guardarlo en tu cuenta.
+        </span>
+      </div>
+    )}
   </div>
 
   <!-- Podium -->
-  <div id="ranking-podium-wrapper">
+  <div
+    id="ranking-podium-wrapper"
+    data-authenticated={isAuthenticated ? "true" : "false"}
+    data-category-id={category.id}
+    data-year={year}
+  >
     <RankingPodium
       categoryId={category.id}
       year={year}

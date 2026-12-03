@@ -1,17 +1,17 @@
 ---
 module: rankings
 owner_area: product
-last_verified_against_commit: 21df033
+last_verified_against_commit: ff72748
 depends_on: [data-layer, query-optimization, routing-ui]
 ---
 
 # Rankings — awards & classification module
 
-**Status: confirmed & implemented (Issues #61, #91).**
+**Status: confirmed & implemented (Issues #61, #91, #107).**
 
 ## Purpose
 
-A generalized awards and ranking system for Knekro Hub:
+A generalized awards and ranking system for Knekro Hub, publicly accessible to all visitors:
 
 - Hub page at `/ranking` displays categories/tracks (`ranking_categories` table).
 - Standalone category ranking pages:
@@ -20,7 +20,9 @@ A generalized awards and ranking system for Knekro Hub:
   - `/ranking/roguelike` (`roguelike.astro`): Games with any roguelike tag (`68, 250, 251, 252`, `tag_mode = any`).
   - `/ranking/terror` (`terror.astro`): Games with any terror tag (`289, 290`, `tag_mode = any`).
   - `/ranking/incremental` (`incremental.astro`): Games with incremental tag (`149`).
-- User-scoped podium and ranking placement (`ranking_items` table with `user_id`).
+- Dual persistence mode based on session authentication (`Astro.locals.user`):
+  - **Authenticated users**: Podiums load from and persist to Supabase (`ranking_items` table with `user_id`) via `POST /api/ranking/podium`.
+  - **Unauthenticated guests**: Podiums load from and persist to browser `localStorage` (`knk_ranking_podiums` via `src/lib/rankingLocalStorage.ts`) keyed by `${year}:${categoryId}`, and render via the stateless read-only `POST /api/ranking/podium-preview` endpoint.
 - Safe redirects for backward compatibility:
   - `/rankings` &rarr; 308 redirect to `/ranking`
 
@@ -57,7 +59,7 @@ A generalized awards and ranking system for Knekro Hub:
 ### Row Level Security (RLS)
 
 - **`ranking_categories`**:
-  - `SELECT`: `authenticated` users (`USING (true)`).
+  - `SELECT`: `public` (`anon` and `authenticated`, `USING (true)`).
   - `INSERT`, `UPDATE`, `DELETE`: Owner-only mutations using `public.is_owner()`.
 - **`ranking_items`**:
   - `SELECT`: `user_id = (select auth.uid()) OR is_owner()`

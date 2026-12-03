@@ -1,19 +1,10 @@
 import type { APIRoute } from "astro";
-import { experimental_AstroContainer as AstroContainer } from "astro/container";
-import RankingPodium from "@/components/ranking/RankingPodium.astro";
 import {
   assignPodiumGame,
   loadPodiumGames,
   removePodiumGame,
 } from "@/lib/ranking";
-
-let containerPromise: Promise<AstroContainer> | null = null;
-function getContainer(): Promise<AstroContainer> {
-  if (!containerPromise) {
-    containerPromise = AstroContainer.create();
-  }
-  return containerPromise;
-}
+import { renderRankingPodiumHtml } from "@/lib/rankingPodiumRender";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const dbClient = locals.supabase;
@@ -109,13 +100,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
   }
 
   // Render RankingPodium Astro component directly to eliminate duplicated HTML
-  const container = await getContainer();
-  const html = await container.renderToString(RankingPodium, {
-    props: {
-      categoryId: Number(categoryId),
-      year: Number(year),
-      podiumItems: updatedPodium,
-    },
+  const html = await renderRankingPodiumHtml({
+    categoryId: Number(categoryId),
+    year: Number(year),
+    podiumItems: updatedPodium,
   });
 
   return new Response(html, {
