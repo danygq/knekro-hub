@@ -1,7 +1,7 @@
 ---
 module: doc-coverage
 owner_area: repo-wide
-last_verified_against_commit: d660525
+last_verified_against_commit: 27ce23c
 depends_on: []
 ---
 
@@ -25,12 +25,12 @@ Cross-checked against source at commit `0d27f3f`.
 
 ## Verified vs code
 
-- Tables `posts`, `game_status`, `games`, `games_user_votes`, `ranking_categories`, `ranking_items`: **verified** — full DDL confirmed in Supabase.
+- Tables `streams`, `twitch_channel_update`, `game_status`, `games`, `games_user_votes`, `tags`, `games_tags`, `roles`, `user_roles`, `audit_logs`, `ranking_categories`, `ranking_items`: **verified** — full DDL confirmed in Supabase.
+- Component suite under `src/components/home/` (`HomeRecentStreams`, `HomeRecentGames`, `HomeGameCard`): **verified** against implementation.
 - Component suite under `src/components/games/` (`GamesLayout`, `GamesFilterMenu`, `GameSearch`, `GameCard`,
   `GameCover`, badges, and vote overlay components) and Alpine stores (`store.ts`): **verified** against implementation.
 - API endpoints: `POST /api/games/vote.astro` and `GET /api/games/search.astro` (HTMX responses with OOB swaps):
   **verified** against implementation.
-- Column lists for `posts`: verified from `.select()` args only; other columns may exist (unclear).
 - Tables `stream_logs`, `categories`, `award_categories`: **inferred** from `src/types/` +
   product intent. Not confirmed against the Supabase schema — confirm before building on them.
 - Indexes: `games_user_votes_game_id_idx` is confirmed from DDL; other suggested indexes are **inferred**
@@ -39,7 +39,6 @@ Cross-checked against source at commit `0d27f3f`.
 ## Could not verify (needs confirmation)
 
 - RLS policies — not included in the DDL; verify before assuming access patterns.
-- Whether `/posts/[id]` route is planned (linked but absent).
 - GOTY voting model (community vs editorial) and tier-list persistence.
 
 ## Keeping docs fresh
