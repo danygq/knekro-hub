@@ -16,8 +16,8 @@ const pageData = await loadRankingCategoryPageData(dbClient, {
   slug: "terror",
   year: 2026,
   userId: user?.id,
-  includedTagIds: TERROR_TAG_IDS,
-  tagMode: TAG_MODE,
+  scopeTagIds: TERROR_TAG_IDS,
+  scopeTagMode: TAG_MODE,
 });
 
 // Fallback in case category is missing from DB
@@ -25,7 +25,15 @@ if (!pageData) {
   return Astro.redirect("/ranking");
 }
 
-const { category, year, podiumItems, initialGames, totalGames } = pageData;
+const {
+  category,
+  year,
+  podiumItems,
+  initialGames,
+  totalGames,
+  filterStatuses,
+  filterTags,
+} = pageData;
 ---
 
 <Layout
@@ -40,8 +48,12 @@ const { category, year, podiumItems, initialGames, totalGames } = pageData;
     initialGames={initialGames}
     totalGames={totalGames}
     isAuthenticated={Boolean(user)}
-    tagIds={TERROR_TAG_IDS}
-    tagMode={TAG_MODE}
+    scopeTagIds={TERROR_TAG_IDS}
+    scopeTagMode={TAG_MODE}
+    filterStatuses={filterStatuses}
+    filterTags={filterTags}
+    showStatusFilters={true}
+    showTagFilters={true}
   />
 </Layout>
 

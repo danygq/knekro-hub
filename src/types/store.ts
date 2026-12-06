@@ -2,6 +2,27 @@ import type { GameSortOption } from "./games";
 
 export type { GameSortOption };
 
+export interface GameFiltersStore {
+  isDesktop: boolean;
+  menuOpen: boolean;
+  toggleMenu(): void;
+  closeMenu(): void;
+  syncViewport(): void;
+  query: string;
+  offset: number;
+  limit: number;
+  sort: GameSortOption;
+  setSort(option: GameSortOption): void;
+  resetOffset(): void;
+  status: FilterGroupStore;
+  tag: FilterGroupStore;
+  resetAll(): void;
+  readonly totalCount: number;
+  toQueryParams(
+    extra?: Record<string, string | number>,
+  ): Record<string, string | number>;
+}
+
 export interface GamesStore {
   layout: GamesLayoutStore;
 }

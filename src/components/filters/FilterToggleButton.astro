@@ -1,0 +1,34 @@
+---
+import { SlidersHorizontal } from "@lucide/astro";
+
+interface Props {
+  storeName?: string;
+  id?: string;
+  countId?: string;
+}
+
+const {
+  storeName = "filters",
+  id = "toggle-filters",
+  countId = "filter-count",
+} = Astro.props;
+
+const storeExpr = `$store.${storeName}`;
+---
+
+<button
+  type="button"
+  id={id}
+  :aria-expanded={`${storeExpr}?.menuOpen`}
+  @click={`${storeExpr}?.toggleMenu?.()`}
+  class="knk-notch inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium shrink-0 bg-(--knk-surface) text-(--knk-text) border border-(--knk-line) hover:text-(--knk-primary) hover:border-(--knk-line-strong) transition-colors cursor-pointer"
+>
+  <SlidersHorizontal class="size-3.5 text-(--knk-text-muted) shrink-0" />
+  <span>Filtros</span>
+  <span
+    id={countId}
+    x-text={`${storeExpr}?.totalCount ?? 0`}
+    :hidden={`!(${storeExpr}?.totalCount)`}
+    class="min-w-4.5 h-4.5 px-1 inline-flex items-center justify-center rounded-full bg-(--knk-primary) text-[--knk-blue-50] text-xs font-semibold tabular-nums"
+  ></span>
+</button>

@@ -1,7 +1,7 @@
 ---
 module: rankings
 owner_area: product
-last_verified_against_commit: ff72748
+last_verified_against_commit: 1ecd314
 depends_on: [data-layer, query-optimization, routing-ui]
 ---
 
@@ -14,12 +14,12 @@ depends_on: [data-layer, query-optimization, routing-ui]
 A generalized awards and ranking system for Knekro Hub, publicly accessible to all visitors:
 
 - Hub page at `/ranking` displays categories/tracks (`ranking_categories` table).
-- Standalone category ranking pages:
-  - `/ranking/goty` (`goty.astro`): Overall Game of the Year.
-  - `/ranking/vuela-alto` (`vuela-alto.astro`): Games with "Vuela Alto" status (`status_id = 2`).
-  - `/ranking/roguelike` (`roguelike.astro`): Games with any roguelike tag (`68, 250, 251, 252`, `tag_mode = any`).
-  - `/ranking/terror` (`terror.astro`): Games with any terror tag (`289, 290`, `tag_mode = any`).
-  - `/ranking/incremental` (`incremental.astro`): Games with incremental tag (`149`).
+- Standalone category ranking pages with reusable sidebar filter panel (`GameFilterPanel`):
+  - `/ranking/goty` (`goty.astro`): Overall Game of the Year (status + tag filters).
+  - `/ranking/vuela-alto` (`vuela-alto.astro`): Games with "Vuela Alto" status (`scope_status_id = 2`); shows tag/genre filters only (`showStatusFilters={false}`).
+  - `/ranking/roguelike` (`roguelike.astro`): Games with any roguelike tag (`68, 250, 251, 252`, `scope_tag_mode = any`); shows both status + tag filters scoped to the roguelike pool.
+  - `/ranking/terror` (`terror.astro`): Games with any terror tag (`289, 290`, `scope_tag_mode = any`); shows both status + tag filters scoped to the terror pool.
+  - `/ranking/incremental` (`incremental.astro`): Games with incremental tag (`149`); shows both status + tag filters scoped to the incremental pool.
 - Dual persistence mode based on session authentication (`Astro.locals.user`):
   - **Authenticated users**: Podiums load from and persist to Supabase (`ranking_items` table with `user_id`) via `POST /api/ranking/podium`.
   - **Unauthenticated guests**: Podiums load from and persist to browser `localStorage` (`knk_ranking_podiums` via `src/lib/rankingLocalStorage.ts`) keyed by `${year}:${categoryId}`, and render via the stateless read-only `POST /api/ranking/podium-preview` endpoint.
@@ -110,12 +110,14 @@ reducing network latency by ~50%.
 
 Parameters passed through:
 
-| Param       | Source in `/api/ranking/search.astro` | Notes                                     |
-| ----------- | ------------------------------------- | ----------------------------------------- |
-| `query`     | `?q=` (trimmed)                       | Empty string = no filter                  |
-| `offset`    | `?offset=` (`Math.max(0, ...)`)       | Clamped to ≥ 0                            |
-| `limit`     | `?limit=` (1–48)                      | Clamped by `Math.min(48, Math.max(1, …))` |
-| `sort`      | hardcoded `"name_asc"`                | Consistent alphabetical ordering          |
-| `status_id` | `?status_id=` (multiple)              | Filter game pool to specific status IDs   |
-| `tag_id`    | `?tag_id=` (multiple)                 | Filter game pool to specific tag IDs      |
-| `tag_mode`  | `?tag_mode=` (`'and'` \| `'any'`)     | Matching logic: `'any'` (OR) or `'and'`   |
+| Param                 | Source in `/api/ranking/search.astro`        | Notes                                                               |
+| --------------------- | -------------------------------------------- | ------------------------------------------------------------------- |
+| `query`               | `?q=` (trimmed)                              | Empty string = no filter                                            |
+| `offset`              | `?offset=` (`Math.max(0, ...)`)              | Clamped to ≥ 0                                                      |
+| `limit`               | `?limit=` (1–48)                             | Clamped by `Math.min(48, Math.max(1, …))`                           |
+| `sort`                | hardcoded `"name_asc"`                       | Consistent alphabetical ordering                                    |
+| `scope_status_id`     | `?scope_status_id=` (fallback `?status_id=`) | Base pool status scope (e.g. `[2]` for Vuela Alto)                  |
+| `scope_tag_id`        | `?scope_tag_id=` (fallback `?tag_id=`)       | Base pool tag scope (e.g. `[68,250,251,252]` for Roguelike)         |
+| `scope_tag_mode`      | `?scope_tag_mode=` (fallback `?tag_mode=`)   | Base pool tag matching logic: `'any'` (default) or `'and'`          |
+| `inc` / `exc`         | `?inc=`, `?exc=` (comma-separated IDs)       | User-selected included/excluded status IDs from `GameFilterPanel`   |
+| `inc_tags`/`exc_tags` | `?inc_tags=`, `?exc_tags=`                   | User-selected included (`AND`) / excluded tag IDs from filter panel |
