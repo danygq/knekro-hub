@@ -10,6 +10,7 @@ import type {
   GameRecentPlay,
   GameSortOption,
   GameStatus,
+  GameStatusRef,
   Tag,
 } from "@/types";
 import type { Order } from "@/types/db.ts";
@@ -30,6 +31,37 @@ import {
 /** Format an average: whole numbers as integers, otherwise max 1 decimal. */
 export function formatAvg(avg: number): string {
   return Number.isInteger(avg) ? String(avg) : avg.toFixed(1);
+}
+
+/**
+ * Normalizes a raw `statuses` payload (JSON array or JSON string) into a
+ * deduplicated, alphabetically sorted list of `GameStatusRef` entries.
+ */
+export function normalizeGameStatuses(raw: unknown): GameStatusRef[] {
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const byId = new Map<number, GameStatusRef>();
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const id = Number((item as { id?: unknown }).id);
+    const name = String((item as { name?: unknown }).name ?? "").trim();
+    if (!Number.isInteger(id) || id <= 0 || !name) continue;
+    if (!byId.has(id)) {
+      byId.set(id, { id, name });
+    }
+  }
+
+  return Array.from(byId.values()).sort((a, b) =>
+    a.name.localeCompare(b.name, "es"),
+  );
 }
 
 export async function loadGameStatuses(
@@ -163,7 +195,7 @@ export interface LoadGameByIdOptions {
 
 /**
  * Fetch a single game by id with tags, vote stats, user vote, and stream play history
- * using the atomic `get_game_by_id_v3` Postgres RPC.
+ * using the atomic `get_game_by_id_v4` Postgres RPC.
  */
 export async function loadGameById(
   client: SupabaseClient,
@@ -172,7 +204,7 @@ export async function loadGameById(
   options?: LoadGameByIdOptions,
 ): Promise<GameDetailPageData | null> {
   const { data, error } = await client
-    .rpc("get_game_by_id_v3", {
+    .rpc("get_game_by_id_v4", {
       p_game_id: gameId,
       p_user_id: userId ?? null,
     })
@@ -274,9 +306,7 @@ export async function loadGameById(
     cover_url: raw.cover_url,
     vote_count: raw.vote_count != null ? Number(raw.vote_count) : null,
     avg_vote: raw.avg_vote != null ? Number(raw.avg_vote) : null,
-    game_status_id:
-      raw.game_status_id != null ? Number(raw.game_status_id) : null,
-    status_name: raw.status_name ?? null,
+    statuses: normalizeGameStatuses(raw.statuses),
     twitch_game_id: raw.twitch_game_id ?? null,
     steam_game_id: raw.steam_game_id != null ? Number(raw.steam_game_id) : null,
     last_played_at: raw.last_played_at ?? null,
@@ -303,7 +333,7 @@ export interface FetchGamesParams {
 }
 
 /**
- * Executes a single parameterized query via the `get_user_games` Postgres RPC,
+ * Executes a single parameterized query via the `get_user_games_v2` Postgres RPC,
  * supporting searching, status filtering, multi-column sorting (including personal user votes),
  * and DB-level pagination.
  */
@@ -327,7 +357,7 @@ export async function fetchGames(
     userId,
   } = params;
 
-  const { data, error } = await client.rpc("get_user_games", {
+  const { data, error } = await client.rpc("get_user_games_v2", {
     p_user_id: userId ?? null,
     p_search: query,
     p_inc_status: includedStatusIds,
@@ -357,15 +387,7 @@ export async function fetchGames(
     cover_url: row.cover_url,
     vote_count: row.vote_count,
     avg_vote: row.avg_vote != null ? Number(row.avg_vote) : null,
-    game_status_id:
-      row.game_status_id != null ? Number(row.game_status_id) : null,
-    status: row.status_name
-      ? {
-          id: Number(row.game_status_id),
-          name: row.status_name,
-          games_with_this_status: 0,
-        }
-      : { id: 0, name: "", games_with_this_status: 0 },
+    statuses: normalizeGameStatuses(row.statuses),
     user_vote: row.user_vote != null ? [{ vote: Number(row.user_vote) }] : [],
   }));
 
@@ -373,20 +395,20 @@ export async function fetchGames(
 }
 
 /**
- * Loads the most recently played games for the homepage via `get_recent_games` RPC.
+ * Loads the most recently played games for the homepage via `get_recent_games_v2` RPC.
  */
 export async function loadRecentGames(
   client: SupabaseClient,
   options?: { userId?: string; limit?: number },
 ): Promise<GameDetails[]> {
-  const { data, error } = await client.rpc("get_recent_games", {
+  const { data, error } = await client.rpc("get_recent_games_v2", {
     p_user_id: options?.userId ?? null,
     p_limit: options?.limit ?? 5,
   });
 
   if (error || !Array.isArray(data)) {
     if (error) {
-      console.error("Error executing get_recent_games RPC:", error);
+      console.error("Error executing get_recent_games_v2 RPC:", error);
     }
     return [];
   }
@@ -397,43 +419,51 @@ export async function loadRecentGames(
     cover_url: row.cover_url,
     vote_count: row.vote_count,
     avg_vote: row.avg_vote != null ? Number(row.avg_vote) : null,
-    game_status_id:
-      row.game_status_id != null ? Number(row.game_status_id) : null,
     last_played_at: row.last_played_at ?? null,
-    status: row.status_name
-      ? {
-          id: Number(row.game_status_id),
-          name: row.status_name,
-          games_with_this_status: 0,
-        }
-      : { id: 0, name: "", games_with_this_status: 0 },
+    statuses: normalizeGameStatuses(row.statuses),
     user_vote: row.user_vote != null ? [{ vote: Number(row.user_vote) }] : [],
   }));
 }
 
-export interface UpdateGameStatusResult {
+export interface UpdateGameStatusesResult {
   success: boolean;
+  status?: number;
   error?: string;
   gameId: number;
-  statusId: number;
-  statusName: string;
+  statuses: GameStatusRef[];
 }
 
 /**
- * Updates a game's status and logs an immutable audit entry in `public.audit_logs`.
- * Strictly executed for website mutations by authorized owners and managers.
+ * Updates a game's assigned statuses in `public.games_statuses` and logs an
+ * immutable audit entry in `public.audit_logs`.
+ * Requires at least one valid status and is strictly executed for website
+ * mutations by authorized owners and managers.
  */
-export async function updateGameStatusWithAudit(
+export async function updateGameStatusesWithAudit(
   client: SupabaseClient,
   actorId: string,
   gameId: number,
-  newStatusId: number,
-): Promise<UpdateGameStatusResult> {
-  // 1. Fetch target game info and current status
+  newStatusIds: number[],
+): Promise<UpdateGameStatusesResult> {
+  const uniqueNewIds = Array.from(
+    new Set(newStatusIds.filter((id) => Number.isInteger(id) && id > 0)),
+  );
+
+  if (uniqueNewIds.length === 0) {
+    return {
+      success: false,
+      status: 400,
+      error: "Debes seleccionar al menos un estado",
+      gameId,
+      statuses: [],
+    };
+  }
+
+  // 1. Fetch target game info and current statuses
   const { data: currentGame, error: fetchGameError } = await client
     .from("games")
     .select(
-      "id, name, game_status_id, status:game_status!game_status_id(id, name)",
+      "id, name, game_statuses:games_statuses(status:game_status(id, name))",
     )
     .eq("id", gameId)
     .maybeSingle();
@@ -442,74 +472,129 @@ export async function updateGameStatusWithAudit(
     console.error("Error fetching game for status update:", fetchGameError);
     return {
       success: false,
+      status: fetchGameError ? 500 : 404,
       error: "Juego no encontrado",
       gameId,
-      statusId: newStatusId,
-      statusName: "",
+      statuses: [],
     };
   }
 
-  // 2. Fetch new status details
-  const { data: newStatus, error: fetchStatusError } = await client
+  // 2. Validate requested status IDs exist
+  const { data: validStatusesRaw, error: fetchStatusesError } = await client
     .from("game_status")
     .select("id, name")
-    .eq("id", newStatusId)
-    .maybeSingle();
+    .in("id", uniqueNewIds);
 
-  if (fetchStatusError || !newStatus) {
-    console.error("Error fetching new game status:", fetchStatusError);
+  if (fetchStatusesError || !validStatusesRaw) {
+    console.error("Error fetching game statuses:", fetchStatusesError);
     return {
       success: false,
-      error: "Estado no válido",
+      status: 500,
+      error: "Error al validar los estados",
       gameId,
-      statusId: newStatusId,
-      statusName: "",
+      statuses: [],
     };
   }
 
-  const oldStatusId = currentGame.game_status_id;
-  const oldStatusName =
-    (currentGame.status as unknown as { name?: string } | null)?.name ?? null;
+  const newStatuses = normalizeGameStatuses(validStatusesRaw);
+  if (newStatuses.length !== uniqueNewIds.length) {
+    return {
+      success: false,
+      status: 400,
+      error: "Uno o más estados no son válidos",
+      gameId,
+      statuses: [],
+    };
+  }
 
-  // If status is already identical, no mutation needed
-  if (oldStatusId === newStatusId) {
+  const rawExisting = Array.isArray((currentGame as any).game_statuses)
+    ? (currentGame as any).game_statuses.flatMap((entry: any) =>
+        Array.isArray(entry?.status)
+          ? entry.status
+          : entry?.status
+            ? [entry.status]
+            : [],
+      )
+    : [];
+  const oldStatuses = normalizeGameStatuses(rawExisting);
+
+  const oldIdSet = new Set(oldStatuses.map((s) => s.id));
+  const newIdSet = new Set(newStatuses.map((s) => s.id));
+
+  const toInsert = newStatuses
+    .filter((s) => !oldIdSet.has(s.id))
+    .map((s) => ({ game_id: gameId, status_id: s.id }));
+  const toDelete = oldStatuses
+    .filter((s) => !newIdSet.has(s.id))
+    .map((s) => s.id);
+
+  // If status set is already identical, no mutation needed
+  if (toInsert.length === 0 && toDelete.length === 0) {
     return {
       success: true,
       gameId,
-      statusId: newStatusId,
-      statusName: newStatus.name,
+      statuses: newStatuses,
     };
   }
 
-  // 3. Update game status
-  const { error: updateError } = await client
-    .from("games")
-    .update({ game_status_id: newStatusId })
-    .eq("id", gameId);
+  // 3. Insert additions first so the game never momentarily has 0 statuses
+  if (toInsert.length > 0) {
+    const { error: insertError } = await client
+      .from("games_statuses")
+      .upsert(toInsert, { onConflict: "game_id,status_id" });
 
-  if (updateError) {
-    console.error("Error updating game status in database:", updateError);
-    return {
-      success: false,
-      error: "Error al actualizar el estado del juego",
-      gameId,
-      statusId: newStatusId,
-      statusName: newStatus.name,
-    };
+    if (insertError) {
+      console.error("Error inserting game statuses in database:", insertError);
+      return {
+        success: false,
+        status: 500,
+        error: "Error al actualizar los estados del juego",
+        gameId,
+        statuses: oldStatuses,
+      };
+    }
+  }
+
+  if (toDelete.length > 0) {
+    const { error: deleteError } = await client
+      .from("games_statuses")
+      .delete()
+      .eq("game_id", gameId)
+      .in("status_id", toDelete);
+
+    if (deleteError) {
+      console.error(
+        "Error deleting old game statuses in database:",
+        deleteError,
+      );
+      return {
+        success: false,
+        status: 500,
+        error: "Error al actualizar los estados del juego",
+        gameId,
+        statuses: oldStatuses,
+      };
+    }
   }
 
   // 4. Insert audit log row
-  const description = oldStatusName
-    ? `Estado de "${currentGame.name}" actualizado de "${oldStatusName}" a "${newStatus.name}"`
-    : `Estado de "${currentGame.name}" establecido a "${newStatus.name}"`;
+  const oldLabel =
+    oldStatuses.length > 0
+      ? oldStatuses.map((s) => s.name).join(", ")
+      : "Sin estado";
+  const newLabel = newStatuses.map((s) => s.name).join(", ");
+  const description =
+    oldStatuses.length > 0
+      ? `Estados de "${currentGame.name}" actualizados de "${oldLabel}" a "${newLabel}"`
+      : `Estados de "${currentGame.name}" establecidos a "${newLabel}"`;
 
   const { error: auditError } = await client.from("audit_logs").insert({
     user_id: actorId,
     action_type: "UPDATE_GAME_STATUS",
     entity_type: "games",
     entity_id: gameId,
-    old_value: { status_id: oldStatusId, status_name: oldStatusName },
-    new_value: { status_id: newStatusId, status_name: newStatus.name },
+    old_value: { statuses: oldStatuses },
+    new_value: { statuses: newStatuses },
     description,
   });
 
@@ -520,8 +605,7 @@ export async function updateGameStatusWithAudit(
   return {
     success: true,
     gameId,
-    statusId: newStatusId,
-    statusName: newStatus.name,
+    statuses: newStatuses,
   };
 }
 

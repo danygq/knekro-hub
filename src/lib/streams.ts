@@ -68,7 +68,7 @@ export function calculateActivitySegments(
         game_name: null,
         cover_url: null,
         avg_vote: null,
-        status_name: null,
+        status_names: [],
       },
     ];
   }
@@ -131,7 +131,11 @@ export function calculateActivitySegments(
       game_name: current.game_name ?? null,
       cover_url: current.cover_url ?? null,
       avg_vote: current.avg_vote != null ? Number(current.avg_vote) : null,
-      status_name: current.status_name ?? null,
+      status_names: Array.isArray(current.status_names)
+        ? current.status_names.filter((s): s is string => Boolean(s))
+        : current.status_name
+          ? [current.status_name]
+          : [],
     });
   }
 
@@ -340,7 +344,7 @@ export function calculateMonthlyGameRankings(
     game_name: string;
     cover_url: string | null;
     avg_vote: number | null;
-    status_name: string | null;
+    status_names: string[];
     total_duration_seconds: number;
     stream_ids: Set<number>;
   }
@@ -372,7 +376,7 @@ export function calculateMonthlyGameRankings(
               segment.game_name ?? segment.category_name ?? `Juego #${gameId}`,
             cover_url: segment.cover_url ?? null,
             avg_vote: segment.avg_vote ?? null,
-            status_name: segment.status_name ?? null,
+            status_names: segment.status_names ?? [],
             total_duration_seconds: 0,
             stream_ids: new Set<number>(),
           };
@@ -388,8 +392,11 @@ export function calculateMonthlyGameRankings(
         if (entry.avg_vote == null && segment.avg_vote != null) {
           entry.avg_vote = segment.avg_vote;
         }
-        if (!entry.status_name && segment.status_name) {
-          entry.status_name = segment.status_name;
+        if (
+          entry.status_names.length === 0 &&
+          segment.status_names?.length > 0
+        ) {
+          entry.status_names = segment.status_names;
         }
       }
     }
@@ -410,7 +417,7 @@ export function calculateMonthlyGameRankings(
       game_name: item.game_name,
       cover_url: item.cover_url,
       avg_vote: item.avg_vote,
-      status_name: item.status_name,
+      status_names: item.status_names,
       total_duration_seconds: item.total_duration_seconds,
       total_duration_text: formatDurationSeconds(item.total_duration_seconds),
       stream_count: item.stream_ids.size,

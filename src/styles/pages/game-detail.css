@@ -87,3 +87,21 @@
 .knk-tag-expand-btn {
   letter-spacing: 0.05em;
 }
+
+.knk-status-scroll-list {
+  scrollbar-width: thin;
+  scrollbar-color: var(--knk-line-strong) transparent;
+}
+
+.knk-status-scroll-list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.knk-status-scroll-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.knk-status-scroll-list::-webkit-scrollbar-thumb {
+  background-color: var(--knk-line-strong);
+  border-radius: 3px;
+}

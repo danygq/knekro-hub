@@ -274,10 +274,13 @@ import TwitchLogo from "@/components/TwitchLogo.astro";
                                 ></span>
 
                                 <div class="mt-1 flex flex-wrap items-center gap-2">
-                                  <template x-if="segment.status_name">
+                                  <template
+                                    x-for="statusName in (segment.status_names ?? [])"
+                                    :key="statusName"
+                                  >
                                     <span
                                       class="text-[10px] font-semibold px-1.5 py-px rounded-xs bg-(--knk-surface) text-(--knk-primary) border border-(--knk-line)"
-                                      x-text="segment.status_name"
+                                      x-text="statusName"
                                     ></span>
                                   </template>
 

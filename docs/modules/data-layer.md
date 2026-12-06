@@ -1,7 +1,7 @@
 ---
 module: data-layer
 owner_area: backend
-last_verified_against_commit: 1ecd314
+last_verified_against_commit: 6fc88f4
 depends_on: []
 ---
 
@@ -84,7 +84,32 @@ create table public.game_status
 ) TABLESPACE pg_default;
 ```
 
-- `games_with_this_status` is maintained by the `trigger_update_game_status_count` trigger below.
+- `games_with_this_status` is maintained by the `trigger_update_game_status_count` trigger on `public.games_statuses` below.
+
+### `games_statuses`
+
+Junction table mapping games to assigned statuses (many-to-many relationship).
+
+```sql
+create table public.games_statuses
+(
+    game_id    bigint                                  not null,
+    status_id  bigint                                  not null,
+    created_at timestamp with time zone                not null default now(),
+    constraint games_statuses_pkey primary key (game_id, status_id),
+    constraint games_statuses_game_id_fkey foreign key (game_id)
+        references public.games (id) on update cascade on delete cascade,
+    constraint games_statuses_status_id_fkey foreign key (status_id)
+        references public.game_status (id) on update cascade on delete cascade
+) TABLESPACE pg_default;
+```
+
+- Composite primary key on `(game_id, status_id)` prevents duplicate status assignments and indexes `game_id` lookups.
+- Cascade deletes: deleting a game or status automatically cleans up associated junction records.
+- Secondary index: `idx_games_statuses_status_id` on `(status_id, game_id)` accelerates status filters and reverse lookups.
+- Row Level Security (RLS) is enabled.
+- Read policy: viewable by all users (`SELECT` for `public`).
+- Mutation policies: `INSERT`, `UPDATE`, `DELETE` permitted for authenticated users holding `owner` or `manager` role via `(select public.is_manager_or_owner())`.
 
 ### `games`
 
@@ -110,9 +135,8 @@ create table public.games
 ) TABLESPACE pg_default;
 ```
 
-- Default `game_status_id` is `11` — new games land in that status unless explicitly set.
-- `avg_vote` is `numeric(4, 2)` — max `99.99`, two decimal places.
-- `game_status_id` is nullable and set to NULL on parent delete (orphaned games are preserved).
+- Default status for newly ingested Twitch games is `status_id = 11` ("EN PROGRESO"), inserted into `public.games_statuses` during `reconcileGame()` (`src/lib/twitch/reconcile-game.ts`).
+- Legacy `games.game_status_id` is temporarily retained during deployment transition until post-deploy cleanup drops it.
 - `twitch_game_id` stores Twitch's category ID for unique resolution and deduplication against live stream categories.
 - `last_played_at` records the timestamp normalized into Europe/Madrid wall-clock time (`toMadridDateTimeString`) when the game was last played on stream via Twitch EventSub `channel.update`.
 - `idx_games_name_trgm` GIN index (`gin (name gin_trgm_ops)`) accelerates substring `ILIKE` searches via `pg_trgm`.
@@ -283,12 +307,12 @@ Steam App ID and user tags are resolved and synchronized via lightweight HTTP fe
 ### Triggers
 
 ```sql
--- Keeps game_status.games_with_this_status in sync with row counts
+-- Keeps game_status.games_with_this_status in sync with games_statuses row counts
 create trigger trigger_update_game_status_count
     after INSERT or
 DELETE
 or
-update on games
+update on games_statuses
     for each row execute function handle_game_status_count_change();
 
 -- Keeps games.avg_vote and games.vote_count in sync with votes
@@ -307,7 +331,7 @@ update on games_tags
     for each row execute function handle_game_tag_count_change();
 ```
 
-- `trigger_update_game_status_count` → `handle_game_status_count_change()`: `SECURITY DEFINER` trigger function (`search_path = public`) that updates `game_status.games_with_this_status` after any change to `games`, bypassing `game_status` RLS reliably across `owner`/`manager` updates.
+- `trigger_update_game_status_count` → `handle_game_status_count_change()`: `SECURITY DEFINER` trigger function (`search_path = public`) that updates `game_status.games_with_this_status` after any change to `games_statuses`, bypassing `game_status` RLS reliably across `owner`/`manager` updates.
 - `on_vote_change` → `update_game_vote_stats()`: recomputes `games.avg_vote` and `games.vote_count` after any vote
   change.
 - `trigger_update_game_tag_count` → `handle_game_tag_count_change()`: updates `tags.games_with_this_tag`
@@ -456,8 +480,8 @@ set search_path to 'public' as $$
 $$;
 ```
 
-- `get_user_games`: Powers `/games` library catalog searches and the ranking assignable game pool search (both via `fetchGames()` in `src/lib/games.ts`), accelerated by `idx_games_name_trgm` and `idx_games_last_played_at`. Supports independent category base scoping (`p_scope_status`, `p_scope_tags`, `p_scope_tag_mode`), user-selected status filters, tag/genre filters (configurable AND vs ANY/OR matching for inclusion via `p_tag_mode`, anti-join for exclusion), multi-column sorting (case-insensitive `lower(name)`, personal user votes with `NULLS LAST`, and stream recency `last_played_desc` with `NULLS LAST`), and bounded DB-level pagination — all in a single RPC call. `loadRankingSearchGames` in `src/lib/ranking.ts` delegates to `fetchGames`, eliminating the previous two-stage `countQuery` + `gamesQuery` waterfall.
-- `get_scoped_game_filters(p_scope_status bigint[], p_scope_tags bigint[], p_scope_tag_mode text)`: Computes exact status and tag filter counts strictly within a category-scoped game pool (`loadGameFilterOptions` in `src/lib/games.ts`) so ranking filter panels display accurate pool-scoped badge numbers.
+- `get_user_games_v2`: Powers `/games` library catalog searches and the ranking assignable game pool search (both via `fetchGames()` in `src/lib/games.ts`), returning `statuses json` (`[{ id, name }]`) per game and accelerated by `idx_games_name_trgm`, `idx_games_last_played_at`, and `idx_games_statuses_status_id`. Supports independent category base scoping (`p_scope_status` with ANY matching, `p_scope_tags`, `p_scope_tag_mode`), user-selected status filters (`p_inc_status` with OR matching, `p_exc_status` anti-join), tag/genre filters (configurable AND vs ANY/OR matching for inclusion via `p_tag_mode`, anti-join for exclusion), multi-column sorting (case-insensitive `lower(name)`, personal user votes with `NULLS LAST`, and stream recency `last_played_desc`/`last_played_asc` with `NULLS LAST`), and bounded DB-level pagination — all in a single RPC call. `loadRankingSearchGames` in `src/lib/ranking.ts` delegates to `fetchGames`.
+- `get_scoped_game_filters(p_scope_status bigint[], p_scope_tags bigint[], p_scope_tag_mode text)`: Computes exact status and tag filter counts strictly within a category-scoped game pool via `games_statuses` and `games_tags` (`loadGameFilterOptions` in `src/lib/games.ts`) so ranking filter panels display accurate pool-scoped badge numbers.
 
 ```sql
 create or replace function public.get_game_by_id_v3(
@@ -624,11 +648,11 @@ as $$
 $$;
 ```
 
-- `get_game_by_id_v3`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, status, `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 100 distinct stream broadcasts from `streams` + `twitch_channel_update` (ordered newest first), each containing the exact deduplicated `segments` (`event_timestamp`, `ended_at`, `is_current`) when that game was played during the broadcast. `loadGameById(..., { backfillVods: true })` enriches missing recent `vod_id` values via Helix and computes VOD offset timestamps (`?t=...`) for direct playback links.
-- `get_streams_by_date_range_v2`: Powers the `/streams` calendar view via `loadStreamsForCalendar()` in `src/lib/streams.ts`. Queries all streams within a calendar date range (including month padding days), joins `twitch_channel_update` events via `stream_id = ds.id`, joins cataloged `games` (`twitch_game_id`) and `game_status`, and uses `LAG(category_id)` to deduplicate consecutive title-only or tag-only updates while preserving the original category switch timestamp. Configured as `SECURITY INVOKER` with explicit `search_path = public`.
-- `get_stream_by_id_v2`: Powers the `/streams/[id]` standalone view via `loadStreamById()` in `src/lib/streams.ts`. Fetches an individual broadcast with its complete, deduplicated activity history linked strictly by `tcu.stream_id = ts.id` and game metadata. Configured as `SECURITY INVOKER` with explicit `search_path = public`.
-- `get_recent_streams(p_limit int default 5)`: Powers the `/` homepage via `loadHomeStreams()` in `src/lib/streams.ts`. Combines the latest active live stream (`ended_at IS NULL`, if any) with the `p_limit` most recent finished streams (`ended_at IS NOT NULL`, accelerated by partial index `idx_streams_finished_started_at` on `(started_at DESC, id DESC) WHERE (ended_at IS NOT NULL)`), joining deduplicated `twitch_channel_update` activities and cataloged `games`/`game_status` metadata in a single round-trip without external Helix calls.
-- `get_recent_games(p_user_id uuid default null, p_limit int default 5)`: Powers the `/` homepage via `loadRecentGames()` in `src/lib/games.ts`. Selects the `p_limit` most recently played games ordered by `last_played_at DESC NULLS LAST, id ASC` (backed by `idx_games_last_played_at`), joined with `game_status` and optional personal `games_user_votes` for `p_user_id`.
+- `get_game_by_id_v4`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, `statuses` (`[{ id, name }]` aggregated from `games_statuses` and `game_status`), `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 100 distinct stream broadcasts from `streams` + `twitch_channel_update` (ordered newest first), each containing the exact deduplicated `segments` (`event_timestamp`, `ended_at`, `is_current`) when that game was played during the broadcast. `loadGameById(..., { backfillVods: true })` enriches missing recent `vod_id` values via Helix and computes VOD offset timestamps (`?t=...`) for direct playback links.
+- `get_streams_by_date_range_v2`: Powers the `/streams` calendar view via `loadStreamsForCalendar()` in `src/lib/streams.ts`. Queries all streams within a calendar date range (including month padding days), joins `twitch_channel_update` events via `stream_id = ds.id`, joins cataloged `games` (`twitch_game_id`), aggregates `status_names` via correlated subquery on `games_statuses`, and uses `LAG(category_id)` to deduplicate consecutive title-only or tag-only updates while preserving the original category switch timestamp.
+- `get_stream_by_id_v2`: Powers the `/streams/[id]` standalone view via `loadStreamById()` in `src/lib/streams.ts`. Fetches an individual broadcast with its complete, deduplicated activity history linked strictly by `tcu.stream_id = ts.id` and game metadata including `status_names`.
+- `get_recent_streams(p_limit int default 5)`: Powers the `/` homepage via `loadHomeStreams()` in `src/lib/streams.ts`. Combines the latest active live stream (`ended_at IS NULL`, if any) with the `p_limit` most recent finished streams (`ended_at IS NOT NULL`, accelerated by partial index `idx_streams_finished_started_at` on `(started_at DESC, id DESC) WHERE (ended_at IS NOT NULL)`), joining deduplicated `twitch_channel_update` activities and cataloged `games` + `status_names` metadata in a single round-trip without external Helix calls.
+- `get_recent_games_v2(p_user_id uuid default null, p_limit int default 5)`: Powers the `/` homepage via `loadRecentGames()` in `src/lib/games.ts`. Selects the `p_limit` most recently played games ordered by `last_played_at DESC NULLS LAST, id ASC` (backed by `idx_games_last_played_at`), returning `statuses json` from `games_statuses` + `game_status` and optional personal `games_user_votes` for `p_user_id`.
 
 ## Clients
 
@@ -653,18 +677,19 @@ Referenced in `src/` (confirmed):
 
 ## Tables — CONFIRMED (schema above)
 
-| Table                   | Columns                                                                                                 | Where                                                                                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `streams`               | `id, created_at, started_at, ended_at, twitch_id, vod_id`                                               | `pages/index.astro` (`loadHomeStreams` via `get_recent_streams`) · `pages/streams/*` · `pages/api/webhooks/twitch.ts`                                                |
-| `twitch_channel_update` | `id, created_at, event_timestamp, category_id, category_name, stream_id`                                | `pages/api/webhooks/twitch.ts` (insert)                                                                                                                              |
-| `game_status`           | `id, name, created_at, games_with_this_status`                                                          | `lib/games.ts` → `pages/games.astro` (order `id`) → `GamesFilterMenu.astro`                                                                                          |
-| `games`                 | `id, created_at, name, game_status_id, cover_url, avg_vote, vote_count, twitch_game_id, last_played_at` | `lib/games.ts` (`fetchGames`, `loadGameById`) · `pages/games.astro` · `api/games/search.astro` · `api/games/vote.astro` · `pages/api/webhooks/twitch.ts` (reconcile) |
-| `games_user_votes`      | `id, created_at, user_id, game_id, vote`                                                                | `lib/games.ts` (user votes via `get_user_games` RPC) · `api/games/vote.astro` (upsert)                                                                               |
-| `roles`                 | `id, name, created_at`                                                                                  | `lib/roles.ts` (`loadAllRoles`, `loadUserRoles`)                                                                                                                     |
-| `user_roles`            | `user_id, role_id, created_at`                                                                          | `lib/roles.ts` (`loadUserRoles`, `loadUserRoleNames`, `userHasRole`)                                                                                                 |
-| `tags`                  | `id, name, created_at, games_with_this_tag`                                                             | Catalog of tags and genres for games (e.g. game detail page `/games/[id]`)                                                                                           |
-| `games_tags`            | `game_id, tag_id, created_at`                                                                           | Junction table for game tags (e.g. game detail page `/games/[id]`)                                                                                                   |
-| `audit_logs`            | `id, user_id, action_type, entity_type, entity_id, old_value, new_value, description, created_at`       | `src/lib/games.ts` (`updateGameStatusWithAudit`) via `pages/api/games/status.astro`                                                                                  |
+| Table                   | Columns                                                                                                | Where                                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `streams`               | `id, created_at, started_at, ended_at, twitch_id, vod_id`                                              | `pages/index.astro` (`loadHomeStreams` via `get_recent_streams`) · `pages/streams/*` · `pages/api/webhooks/twitch.ts`                                                |
+| `twitch_channel_update` | `id, created_at, event_timestamp, category_id, category_name, stream_id`                               | `pages/api/webhooks/twitch.ts` (insert)                                                                                                                              |
+| `game_status`           | `id, name, created_at, games_with_this_status`                                                         | `lib/games.ts` → `pages/games.astro` (order `id`) → `GamesFilterMenu.astro`                                                                                          |
+| `games`                 | `id, created_at, name, cover_url, avg_vote, vote_count, twitch_game_id, steam_game_id, last_played_at` | `lib/games.ts` (`fetchGames`, `loadGameById`) · `pages/games.astro` · `api/games/search.astro` · `api/games/vote.astro` · `pages/api/webhooks/twitch.ts` (reconcile) |
+| `games_statuses`        | `game_id, status_id, created_at`                                                                       | Many-to-many game statuses (`get_user_games_v2`, `get_game_by_id_v4`, `lib/games.ts`, `lib/ranking.ts`, `reconcileGame`)                                             |
+| `games_user_votes`      | `id, created_at, user_id, game_id, vote`                                                               | `lib/games.ts` (user votes via `get_user_games_v2` RPC) · `api/games/vote.astro` (upsert)                                                                            |
+| `roles`                 | `id, name, created_at`                                                                                 | `lib/roles.ts` (`loadAllRoles`, `loadUserRoles`)                                                                                                                     |
+| `user_roles`            | `user_id, role_id, created_at`                                                                         | `lib/roles.ts` (`loadUserRoles`, `loadUserRoleNames`, `userHasRole`)                                                                                                 |
+| `tags`                  | `id, name, created_at, games_with_this_tag`                                                            | Catalog of tags and genres for games (e.g. game detail page `/games/[id]`)                                                                                           |
+| `games_tags`            | `game_id, tag_id, created_at`                                                                          | Junction table for game tags (e.g. game detail page `/games/[id]`)                                                                                                   |
+| `audit_logs`            | `id, user_id, action_type, entity_type, entity_id, old_value, new_value, description, created_at`      | `src/lib/games.ts` (`updateGameStatusWithAudit`) via `pages/api/games/status.astro`                                                                                  |
 
 ## Reads are server-side
 

@@ -10,6 +10,12 @@ export interface GameStatus {
   games_with_this_status: number;
 }
 
+/** Slim status reference embedded on game cards and detail views. */
+export interface GameStatusRef {
+  id: number;
+  name: string;
+}
+
 export type GameSortOption =
   | "name_asc"
   | "name_desc"
@@ -31,8 +37,7 @@ export interface GameDetails {
   cover_url: string | null;
   vote_count: number | null;
   avg_vote: number | null;
-  status: GameStatus;
-  game_status_id: number | null;
+  statuses: GameStatusRef[];
   user_vote?: UserVoteEmbed[] | null;
   twitch_game_id?: string | null;
   steam_game_id?: number | null;
@@ -84,7 +89,7 @@ export interface Game {
   description?: string;
   cover_url?: string;
   platforms?: string[];
-  status: GameStatus;
+  statuses: GameStatus[];
   play_count?: number; // times played on stream
   added_at?: string; // ISO timestamp
   updated_at?: string; // ISO timestamp
@@ -149,8 +154,7 @@ export interface GameDetailPageData {
   cover_url: string | null;
   vote_count: number | null;
   avg_vote: number | null;
-  game_status_id: number | null;
-  status_name: string | null;
+  statuses: GameStatusRef[];
   twitch_game_id: string | null;
   steam_game_id: number | null;
   last_played_at: string | null;

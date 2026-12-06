@@ -81,7 +81,7 @@ const game = item?.game;
               name={game.name}
               loading="eager"
             />
-            <GameStatusBadge status={game.status} />
+            <GameStatusBadge statuses={game.statuses} />
             <RankingMedalOverlay
               gameId={game.id}
               categoryId={categoryId}

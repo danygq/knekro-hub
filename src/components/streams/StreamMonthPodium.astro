@@ -90,9 +90,7 @@ const rankMeta: Record<
                 />
               </a>
 
-              {gold.status_name && (
-                <GameStatusBadge status={{ name: gold.status_name }} />
-              )}
+              <GameStatusBadge statuses={gold.status_names} />
 
               {/* Bottom stats overlay */}
               <div class="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex items-end justify-between gap-2 pointer-events-none">
@@ -181,9 +179,7 @@ const rankMeta: Record<
                 />
               </a>
 
-              {silver.status_name && (
-                <GameStatusBadge status={{ name: silver.status_name }} />
-              )}
+              <GameStatusBadge statuses={silver.status_names} />
 
               {/* Bottom stats overlay */}
               <div class="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex items-end justify-between gap-2 pointer-events-none">
@@ -272,9 +268,7 @@ const rankMeta: Record<
                 />
               </a>
 
-              {bronze.status_name && (
-                <GameStatusBadge status={{ name: bronze.status_name }} />
-              )}
+              <GameStatusBadge statuses={bronze.status_names} />
 
               {/* Bottom stats overlay */}
               <div class="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex items-end justify-between gap-2 pointer-events-none">

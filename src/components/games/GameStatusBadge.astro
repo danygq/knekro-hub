@@ -1,13 +1,34 @@
 ---
 interface Props {
-  status?: { name?: string | null } | null;
+  statuses?: ReadonlyArray<{ name?: string | null } | string> | null;
+  size?: "md" | "sm";
 }
 
-const { status } = Astro.props;
+const { statuses = [], size = "md" } = Astro.props;
+
+const names = (statuses ?? [])
+  .map((entry) =>
+    typeof entry === "string" ? entry.trim() : (entry?.name ?? "").trim(),
+  )
+  .filter((name) => name.length > 0);
+
+const containerClass =
+  size === "sm"
+    ? "absolute top-2 right-2 z-10 flex flex-col items-end gap-1 pointer-events-none max-w-[calc(100%-1rem)]"
+    : "absolute top-3 right-3 z-10 flex flex-col items-end gap-1.5 pointer-events-none max-w-[calc(100%-3.25rem)]";
+
+const badgeClass =
+  size === "sm"
+    ? "knk-notch-sm px-2 py-0.5 text-[11px] font-medium bg-(--knk-bg)/85 text-(--knk-text-muted) border border-(--knk-line) max-w-full truncate"
+    : "knk-notch-sm px-2.5 py-1 text-xs font-medium bg-(--knk-bg)/80 text-(--knk-text-muted) border border-(--knk-line) backdrop-blur-xs max-w-full truncate";
 ---
 
-{status?.name && (
-  <span class="absolute top-3 right-3 z-10 knk-notch-sm px-2.5 py-1 text-xs font-medium bg-(--knk-bg)/80 text-(--knk-text-muted) border border-(--knk-line)">
-    {status.name}
-  </span>
+{names.length > 0 && (
+  <div class={containerClass}>
+    {names.map((name) => (
+      <span class={badgeClass} title={name}>
+        {name}
+      </span>
+    ))}
+  </div>
 )}

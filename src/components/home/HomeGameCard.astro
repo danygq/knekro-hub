@@ -1,5 +1,6 @@
 ---
 import GameCover from "@/components/games/GameCover.astro";
+import GameStatusBadge from "@/components/games/GameStatusBadge.astro";
 import { formatAvg } from "@/lib/games";
 import type { GameDetails } from "@/types";
 
@@ -19,11 +20,7 @@ const avgLabel = game.avg_vote != null ? formatAvg(game.avg_vote) : "−";
   <div class="relative aspect-2/3 bg-(--knk-surface-2) knk-grid-bg overflow-hidden">
     <GameCover coverUrl={game.cover_url} name={game.name} loading="lazy" />
 
-    {game.status?.name && (
-      <span class="absolute top-2 right-2 z-10 knk-notch-sm px-2 py-0.5 text-[11px] font-medium bg-(--knk-bg)/85 text-(--knk-text-muted) border border-(--knk-line) max-w-[calc(100%-1rem)] truncate">
-        {game.status.name}
-      </span>
-    )}
+    <GameStatusBadge statuses={game.statuses} size="sm" />
 
     <div class="absolute bottom-2 left-2 right-2 z-10 flex items-end justify-between gap-1.5 pointer-events-none">
       {userVote != null && (

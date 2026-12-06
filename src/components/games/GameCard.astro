@@ -21,11 +21,8 @@ const {
   id: gameId,
   avg_vote: communityAvg,
   vote_count: voteCount,
+  statuses,
 } = game;
-const status =
-  "status" in game && game.status
-    ? game.status
-    : { name: (game as GameDetailPageData).status_name };
 const userVote =
   typeof game.user_vote === "number"
     ? game.user_vote
@@ -47,7 +44,7 @@ const avgLabel = game.avg_vote ? formatAvg(game.avg_vote) : "−";
       <GameCover coverUrl={coverUrl} name={name} loading={loading} />
     </a>
     <GameRefreshButton gameId={gameId} />
-    <GameStatusBadge status={status} />
+    <GameStatusBadge statuses={statuses} />
 
     <div class="absolute bottom-3 left-3 right-3 z-10 flex items-end justify-between gap-2 pointer-events-none">
       {!!userVote && <GameUserVoteBadge userVote={userVote} />}
