@@ -1,0 +1,55 @@
+---
+import type { HTMLAttributes } from "astro/types";
+import type { GameStatus, Tag } from "@/types";
+import GameFilterPanel from "./GameFilterPanel.astro";
+
+interface Props extends HTMLAttributes<"div"> {
+  id?: string;
+  storeName?: string;
+  gameStatuses?: GameStatus[];
+  tags?: Tag[];
+  showStatuses?: boolean;
+  showTags?: boolean;
+  idPrefix?: string;
+}
+
+const {
+  id = "filter-layout",
+  storeName = "filters",
+  gameStatuses = [],
+  tags = [],
+  showStatuses = true,
+  showTags = true,
+  idPrefix = "filter",
+  class: className,
+  ...rest
+} = Astro.props;
+
+const hasFilters =
+  (showStatuses && gameStatuses.length > 0) || (showTags && tags.length > 0);
+const storeExpr = `$store.${storeName}`;
+---
+
+<div
+  id={id}
+  class:list={["knk-filter-layout", !hasFilters && "filters-off", className]}
+  :class={hasFilters ? `{ 'filters-off': !${storeExpr}?.menuOpen }` : undefined}
+  x-data
+  x-init={hasFilters ? `${storeExpr}?.syncViewport?.()` : undefined}
+  {...rest}
+>
+  {hasFilters && (
+    <GameFilterPanel
+      storeName={storeName}
+      gameStatuses={gameStatuses}
+      tags={tags}
+      showStatuses={showStatuses}
+      showTags={showTags}
+      idPrefix={idPrefix}
+    />
+  )}
+
+  <div class="knk-filter-layout-content min-w-0">
+    <slot />
+  </div>
+</div>

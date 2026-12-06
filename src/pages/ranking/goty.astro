@@ -19,7 +19,15 @@ if (!pageData) {
   return Astro.redirect("/ranking");
 }
 
-const { category, year, podiumItems, initialGames, totalGames } = pageData;
+const {
+  category,
+  year,
+  podiumItems,
+  initialGames,
+  totalGames,
+  filterStatuses,
+  filterTags,
+} = pageData;
 ---
 
 <Layout
@@ -34,6 +42,10 @@ const { category, year, podiumItems, initialGames, totalGames } = pageData;
     initialGames={initialGames}
     totalGames={totalGames}
     isAuthenticated={Boolean(user)}
+    filterStatuses={filterStatuses}
+    filterTags={filterTags}
+    showStatusFilters={true}
+    showTagFilters={true}
   />
 </Layout>
 

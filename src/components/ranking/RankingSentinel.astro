@@ -6,9 +6,10 @@ interface Props {
   categoryId: number;
   year: number;
   limit?: number;
-  statusIds?: number[];
-  tagIds?: number[];
-  tagMode?: "and" | "any";
+  scopeStatusIds?: number[];
+  scopeTagIds?: number[];
+  scopeTagMode?: "and" | "any";
+  storeName?: string;
 }
 
 const {
@@ -16,28 +17,40 @@ const {
   categoryId,
   year,
   limit = 24,
-  statusIds = [],
-  tagIds = [],
-  tagMode = "and",
+  scopeStatusIds = [],
+  scopeTagIds = [],
+  scopeTagMode = "any",
+  storeName = "rankingFilters",
 } = Astro.props;
 
-// Build status_id and tag_id entries for hx-vals
-const statusVals =
-  statusIds.length > 0 ? `, status_id: '${statusIds.join(",")}'` : "";
-const tagVals = tagIds.length > 0 ? `, tag_id: '${tagIds.join(",")}'` : "";
-const tagModeVal = tagIds.length > 0 ? `, tag_mode: '${tagMode}'` : "";
+const storeExpr = `$store.${storeName}`;
+const extraParams: Record<string, string | number> = {
+  category_id: categoryId,
+  year,
+  offset,
+  limit,
+};
+if (scopeStatusIds.length > 0) {
+  extraParams.scope_status_id = scopeStatusIds.join(",");
+}
+if (scopeTagIds.length > 0) {
+  extraParams.scope_tag_id = scopeTagIds.join(",");
+  extraParams.scope_tag_mode = scopeTagMode;
+}
+const extraParamsJson = JSON.stringify(extraParams);
 ---
 
 <div
   id="ranking-sentinel"
   class="w-full flex flex-col items-center justify-center py-6 text-sm text-(--knk-text-muted)"
+  x-data
+  x-init={`if (${storeExpr}) ${storeExpr}.offset = ${offset}`}
   hx-get="/api/ranking/search"
   hx-trigger="revealed"
   hx-swap="outerHTML"
   hx-sync="this:replace"
   hx-indicator="#ranking-infinite-spinner"
-  hx-include="[name='q']"
-  hx-vals={`js:{ category_id: ${categoryId}, year: ${year}, offset: ${offset}, limit: ${limit}${statusVals}${tagVals}${tagModeVal} }`}
+  hx-vals={`js:{ ...(window.Alpine?.store('${storeName}')?.toQueryParams?.(${extraParamsJson}) ?? ${extraParamsJson}) }`}
 >
   <div
     id="ranking-infinite-spinner"

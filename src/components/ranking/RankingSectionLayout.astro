@@ -1,5 +1,7 @@
 ---
-import type { GameDetails, RankingCategory } from "@/types";
+import FilterableLayout from "@/components/filters/FilterableLayout.astro";
+import FilterToggleButton from "@/components/filters/FilterToggleButton.astro";
+import type { GameDetails, GameStatus, RankingCategory, Tag } from "@/types";
 import type { RankingGameItem } from "@/lib/ranking";
 import { Info } from "@lucide/astro";
 import RankingBackButton from "./RankingBackButton.astro";
@@ -15,9 +17,13 @@ interface Props {
   initialGames: GameDetails[];
   totalGames: number;
   isAuthenticated?: boolean;
-  statusIds?: number[];
-  tagIds?: number[];
-  tagMode?: "and" | "any";
+  scopeStatusIds?: number[];
+  scopeTagIds?: number[];
+  scopeTagMode?: "and" | "any";
+  filterStatuses?: GameStatus[];
+  filterTags?: Tag[];
+  showStatusFilters?: boolean;
+  showTagFilters?: boolean;
 }
 
 const {
@@ -27,11 +33,19 @@ const {
   initialGames,
   totalGames,
   isAuthenticated = false,
-  statusIds = [],
-  tagIds = [],
-  tagMode = "and",
+  scopeStatusIds = [],
+  scopeTagIds = [],
+  scopeTagMode = "any",
+  filterStatuses = [],
+  filterTags = [],
+  showStatusFilters = true,
+  showTagFilters = true,
 } = Astro.props;
 
+const storeName = "rankingFilters";
+const hasFilters =
+  (showStatusFilters && filterStatuses.length > 0) ||
+  (showTagFilters && filterTags.length > 0);
 const visibleCount = Math.min(totalGames, initialGames.length);
 const hasMore = initialGames.length < totalGames;
 ---
@@ -85,65 +99,86 @@ const hasMore = initialGames.length < totalGames;
   <!-- Divider -->
   <hr class="border-(--knk-line) my-10" />
 
-  <!-- Search & Game Pool Section -->
+  <!-- Search, Filters & Game Pool Section -->
   <section class="mb-12">
-    <div class="flex flex-col sm:flex-row sm:items-center gap-4 mb-6">
-      <div>
-        <h3 class="font-(--font-display) text-lg sm:text-xl tracking-tight text-white">
-          Selección de Juegos
-        </h3>
-        <p class="text-xs text-(--knk-text-muted) mt-0.5">
-          Mostrando{" "}
-          <span id="ranking-visible-count" class="font-mono text-white">
-            {visibleCount}
-          </span>{" "}
-          de{" "}
-          <span id="ranking-total-count" class="font-mono text-white">
-            {totalGames}
-          </span>{" "}
-          juegos
-        </p>
+    <FilterableLayout
+      id="ranking-games-layout"
+      storeName={storeName}
+      gameStatuses={filterStatuses}
+      tags={filterTags}
+      showStatuses={showStatusFilters}
+      showTags={showTagFilters}
+      idPrefix="ranking-filter"
+    >
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
+        <div>
+          <h3 class="font-(--font-display) text-lg sm:text-xl tracking-tight text-white">
+            Selección de Juegos
+          </h3>
+          <p class="text-xs text-(--knk-text-muted) mt-0.5" aria-live="polite">
+            Mostrando{" "}
+            <span id="ranking-visible-count" class="font-mono text-white">
+              {visibleCount}
+            </span>{" "}
+            de{" "}
+            <span id="ranking-total-count" class="font-mono text-white">
+              {totalGames}
+            </span>{" "}
+            juegos
+          </p>
+        </div>
+
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3">
+          <RankingSearch
+            categoryId={category.id}
+            year={year}
+            scopeStatusIds={scopeStatusIds}
+            scopeTagIds={scopeTagIds}
+            scopeTagMode={scopeTagMode}
+            storeName={storeName}
+          />
+          {hasFilters && (
+            <FilterToggleButton
+              storeName={storeName}
+              id="ranking-toggle-filters"
+              countId="ranking-filter-count"
+            />
+          )}
+        </div>
       </div>
 
-      <RankingSearch
-        categoryId={category.id}
-        year={year}
-        statusIds={statusIds}
-        tagIds={tagIds}
-        tagMode={tagMode}
-      />
-    </div>
+      <!-- Games Grid -->
+      <div id="ranking-games-grid" class="flex flex-wrap gap-5">
+        {initialGames.map((game) => (
+          <RankingGameCard
+            game={game}
+            categoryId={category.id}
+            year={year}
+            loading={"lazy"}
+          />
+        ))}
 
-    <!-- Games Grid -->
-    <div id="ranking-games-grid" class="flex flex-wrap gap-5">
-      {initialGames.map((game, index) => (
-        <RankingGameCard
-          game={game}
-          categoryId={category.id}
-          year={year}
-          loading={"lazy"}
-        />
-      ))}
+        {hasMore && (
+          <RankingSentinel
+            offset={24}
+            categoryId={category.id}
+            year={year}
+            limit={24}
+            scopeStatusIds={scopeStatusIds}
+            scopeTagIds={scopeTagIds}
+            scopeTagMode={scopeTagMode}
+            storeName={storeName}
+          />
+        )}
+      </div>
 
-      {hasMore && (
-        <RankingSentinel
-          offset={24}
-          categoryId={category.id}
-          year={year}
-          limit={24}
-          statusIds={statusIds}
-          tagIds={tagIds}
-          tagMode={tagMode}
-        />
-      )}
-    </div>
-
-    <p
-      id="ranking-no-results"
-      hidden={initialGames.length > 0}
-      class="w-full text-sm text-(--knk-text-muted) py-8 text-center"
-    >
-      No hay juegos que coincidan con la búsqueda.
-    </p>
+      <p
+        id="ranking-no-results"
+        hidden={initialGames.length > 0}
+        class="w-full text-sm text-(--knk-text-muted) py-8 text-center"
+      >
+        No hay juegos que coincidan con la búsqueda o los filtros.
+      </p>
+    </FilterableLayout>
   </section>
 </div>

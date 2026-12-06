@@ -1,6 +1,7 @@
 ---
 import RankingGameCard from "@/components/ranking/RankingGameCard.astro";
 import RankingSentinel from "@/components/ranking/RankingSentinel.astro";
+import { parseIdList } from "@/lib/games";
 import { loadRankingSearchGames } from "@/lib/ranking";
 
 const dbClient = Astro.locals.supabase;
@@ -13,31 +14,51 @@ const limit = Math.min(
   48,
   Math.max(1, Number(Astro.url.searchParams.get("limit") ?? "24")),
 );
-const parseIds = (raw: string | string[] | null | undefined): number[] => {
-  if (!raw) return [];
-  const list = Array.isArray(raw) ? raw : [raw];
-  return list
-    .flatMap((v) => v.split(","))
-    .map(Number)
-    .filter((n) => Number.isInteger(n) && n > 0);
-};
 
-const statusIds = parseIds(Astro.url.searchParams.getAll("status_id"));
-const tagIds = parseIds(Astro.url.searchParams.getAll("tag_id"));
-const tagMode = (Astro.url.searchParams.get("tag_mode") ?? "and") as
-  "and" | "any";
+const rawScopeStatuses = Astro.url.searchParams.getAll("scope_status_id");
+const rawScopeTags = Astro.url.searchParams.getAll("scope_tag_id");
+
+const scopeStatusIds = parseIdList(
+  rawScopeStatuses.length > 0
+    ? rawScopeStatuses
+    : Astro.url.searchParams.getAll("status_id"),
+);
+const scopeTagIds = parseIdList(
+  rawScopeTags.length > 0
+    ? rawScopeTags
+    : Astro.url.searchParams.getAll("tag_id"),
+);
+const scopeTagMode = (Astro.url.searchParams.get("scope_tag_mode") ??
+  Astro.url.searchParams.get("tag_mode") ??
+  "any") as "and" | "any";
+
+const includedStatusIds = parseIdList(Astro.url.searchParams.get("inc"));
+const excludedStatusIds = parseIdList(Astro.url.searchParams.get("exc"));
+const includedTagIds = parseIdList(Astro.url.searchParams.get("inc_tags"));
+const excludedTagIds = parseIdList(Astro.url.searchParams.get("exc_tags"));
 
 const { games, total } = await loadRankingSearchGames(dbClient, {
   query: q,
   offset,
   limit,
-  includedStatusIds: statusIds,
-  includedTagIds: tagIds,
-  tagMode,
+  scopeStatusIds,
+  scopeTagIds,
+  scopeTagMode,
+  includedStatusIds,
+  excludedStatusIds,
+  includedTagIds,
+  excludedTagIds,
+  tagMode: "and",
 });
 
 const visibleCount = Math.min(total, offset + games.length);
-const noResults = q !== "" && total === 0;
+const hasActiveFilters =
+  q !== "" ||
+  includedStatusIds.length > 0 ||
+  excludedStatusIds.length > 0 ||
+  includedTagIds.length > 0 ||
+  excludedTagIds.length > 0;
+const noResults = hasActiveFilters && total === 0;
 const hasMore = offset + limit < total;
 const nextOffset = offset + limit;
 ---
@@ -56,7 +77,7 @@ const nextOffset = offset + limit;
       hidden={!noResults}
       class="w-full text-sm text-(--knk-text-muted) py-8 text-center"
     >
-      No hay juegos que coincidan con la búsqueda.
+      No hay juegos que coincidan con la búsqueda o los filtros.
     </p>
   </>
 ) : (
@@ -82,9 +103,9 @@ const nextOffset = offset + limit;
     categoryId={categoryId}
     year={year}
     limit={limit}
-    statusIds={statusIds}
-    tagIds={tagIds}
-    tagMode={tagMode}
+    scopeStatusIds={scopeStatusIds}
+    scopeTagIds={scopeTagIds}
+    scopeTagMode={scopeTagMode}
   />
 )}
 

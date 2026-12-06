@@ -3,6 +3,7 @@
   import Alpine from "alpinejs";
   import Sortable from "sortablejs";
   import type { LocalPodiumPlacement } from "@/lib/ranking";
+  import { registerGameFiltersStore } from "@/lib/filters-store";
   import {
     assignLocalPodiumGame,
     getLocalPodiumItems,
@@ -12,6 +13,13 @@
   (window as any).Alpine = Alpine;
   (window as any).htmx = htmx;
   (window as any).Sortable = Sortable;
+
+  registerGameFiltersStore(Alpine, {
+    storeName: "rankingFilters",
+    changeEvent: "ranking-filter-changed",
+    defaultOpenDesktop: true,
+    limit: 24,
+  });
 
   function getPodiumContext(): {
     wrapper: HTMLElement | null;
@@ -207,17 +215,6 @@
       });
     });
   }
-
-  document.addEventListener("alpine:init", () => {
-    Alpine.store("rankingSearch", {
-      query: "",
-      offset: 0,
-      limit: 24,
-      resetOffset() {
-        this.offset = 0;
-      },
-    });
-  });
 
   document.body.addEventListener("htmx:afterSwap", () => {
     setTimeout(initPodiumSortables, 30);

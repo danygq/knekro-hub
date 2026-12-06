@@ -1,7 +1,7 @@
 ---
 module: data-layer
 owner_area: backend
-last_verified_against_commit: 27ce23c
+last_verified_against_commit: 1ecd314
 depends_on: []
 ---
 
@@ -307,8 +307,7 @@ update on games_tags
     for each row execute function handle_game_tag_count_change();
 ```
 
-- `trigger_update_game_status_count` → `handle_game_status_count_change()`: updates `game_status.games_with_this_status`
-  after any change to `games`.
+- `trigger_update_game_status_count` → `handle_game_status_count_change()`: `SECURITY DEFINER` trigger function (`search_path = public`) that updates `game_status.games_with_this_status` after any change to `games`, bypassing `game_status` RLS reliably across `owner`/`manager` updates.
 - `on_vote_change` → `update_game_vote_stats()`: recomputes `games.avg_vote` and `games.vote_count` after any vote
   change.
 - `trigger_update_game_tag_count` → `handle_game_tag_count_change()`: updates `tags.games_with_this_tag`
@@ -329,7 +328,10 @@ create or replace function get_user_games(
   p_sort text default 'name_asc',
   p_limit int default 24,
   p_offset int default 0,
-  p_tag_mode text default 'and'
+  p_tag_mode text default 'and',
+  p_scope_status bigint[] default '{}',
+  p_scope_tags bigint[] default '{}',
+  p_scope_tag_mode text default 'any'
 )
 returns table (
   id bigint,
@@ -365,6 +367,30 @@ set search_path to 'public' as $$
     where
       -- Search matching (safe against NULL, empty, or whitespace)
       (coalesce(trim(p_search), '') = '' or g.name ilike '%' || trim(p_search) || '%')
+      -- Base pool scope: status
+      and (
+        coalesce(cardinality(p_scope_status), 0) = 0
+        or g.game_status_id = any(p_scope_status)
+      )
+      -- Base pool scope: tags (ANY/OR or AND)
+      and (
+        coalesce(cardinality(p_scope_tags), 0) = 0
+        or (
+          case when lower(coalesce(p_scope_tag_mode, 'any')) in ('any', 'or')
+            then exists (
+              select 1 from games_tags gt
+              where gt.game_id = g.id
+                and gt.tag_id = any(p_scope_tags)
+            )
+            else (
+              select count(distinct gt.tag_id)
+              from games_tags gt
+              where gt.game_id = g.id
+                and gt.tag_id = any(p_scope_tags)
+            ) = (select count(distinct x) from unnest(p_scope_tags) as x)
+          end
+        )
+      )
       -- Included status filter (safe against NULL and empty arrays)
       and (
         coalesce(cardinality(p_inc_status), 0) = 0
@@ -430,7 +456,8 @@ set search_path to 'public' as $$
 $$;
 ```
 
-- `get_user_games`: Powers `/games` library catalog searches and the ranking assignable game pool search (both via `fetchGames()` in `src/lib/games.ts`), accelerated by `idx_games_name_trgm` and `idx_games_last_played_at`. Supports status filters, tag/genre filters (configurable AND vs ANY/OR matching for inclusion via `p_tag_mode`, anti-join for exclusion), multi-column sorting (case-insensitive `lower(name)`, personal user votes with `NULLS LAST`, and stream recency `last_played_desc` with `NULLS LAST`), and bounded DB-level pagination — all in a single RPC call. `loadRankingSearchGames` in `src/lib/ranking.ts` delegates to `fetchGames`, eliminating the previous two-stage `countQuery` + `gamesQuery` waterfall.
+- `get_user_games`: Powers `/games` library catalog searches and the ranking assignable game pool search (both via `fetchGames()` in `src/lib/games.ts`), accelerated by `idx_games_name_trgm` and `idx_games_last_played_at`. Supports independent category base scoping (`p_scope_status`, `p_scope_tags`, `p_scope_tag_mode`), user-selected status filters, tag/genre filters (configurable AND vs ANY/OR matching for inclusion via `p_tag_mode`, anti-join for exclusion), multi-column sorting (case-insensitive `lower(name)`, personal user votes with `NULLS LAST`, and stream recency `last_played_desc` with `NULLS LAST`), and bounded DB-level pagination — all in a single RPC call. `loadRankingSearchGames` in `src/lib/ranking.ts` delegates to `fetchGames`, eliminating the previous two-stage `countQuery` + `gamesQuery` waterfall.
+- `get_scoped_game_filters(p_scope_status bigint[], p_scope_tags bigint[], p_scope_tag_mode text)`: Computes exact status and tag filter counts strictly within a category-scoped game pool (`loadGameFilterOptions` in `src/lib/games.ts`) so ranking filter panels display accurate pool-scoped badge numbers.
 
 ```sql
 create or replace function public.get_game_by_id_v3(

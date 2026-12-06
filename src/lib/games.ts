@@ -63,6 +63,100 @@ export async function loadTags(
   return data as Tag[];
 }
 
+/**
+ * Parses comma-separated strings or string arrays into deduplicated positive integer IDs.
+ */
+export function parseIdList(
+  raw: string | string[] | null | undefined,
+): number[] {
+  if (!raw) return [];
+  const list = Array.isArray(raw) ? raw : [raw];
+  const ids = list
+    .flatMap((v) => v.split(","))
+    .map((v) => Number(v.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  return Array.from(new Set(ids));
+}
+
+export interface GameFilterScope {
+  statusIds?: number[];
+  tagIds?: number[];
+  tagMode?: "and" | "any";
+}
+
+export interface GameFilterOptions {
+  statuses: GameStatus[];
+  tags: Tag[];
+}
+
+/**
+ * Loads available status and tag filter options with accurate counts.
+ * When a base scope is provided (e.g. a category-scoped ranking page),
+ * counts are computed strictly within that scoped game pool.
+ */
+export async function loadGameFilterOptions(
+  client: SupabaseClient,
+  scope?: GameFilterScope,
+): Promise<GameFilterOptions> {
+  const scopeStatusIds = scope?.statusIds ?? [];
+  const scopeTagIds = scope?.tagIds ?? [];
+  const scopeTagMode = scope?.tagMode ?? "any";
+
+  if (scopeStatusIds.length > 0 || scopeTagIds.length > 0) {
+    const { data, error } = await client.rpc("get_scoped_game_filters", {
+      p_scope_status: scopeStatusIds,
+      p_scope_tags: scopeTagIds,
+      p_scope_tag_mode: scopeTagMode,
+    });
+
+    if (error || !data) {
+      console.error("Error fetching scoped game filters:", error);
+      return { statuses: [], tags: [] };
+    }
+
+    const raw = data as {
+      statuses?: Array<{
+        id: number;
+        name: string;
+        games_with_this_status: number;
+      }>;
+      tags?: Array<{
+        id: number;
+        name: string;
+        games_with_this_tag: number;
+      }>;
+    };
+
+    const statuses: GameStatus[] = Array.isArray(raw.statuses)
+      ? raw.statuses.map((s) => ({
+          id: Number(s.id),
+          name: String(s.name),
+          games_with_this_status: Number(s.games_with_this_status ?? 0),
+        }))
+      : [];
+
+    const tags: Tag[] = Array.isArray(raw.tags)
+      ? raw.tags.map((t) => ({
+          id: Number(t.id),
+          name: String(t.name),
+          games_with_this_tag: Number(t.games_with_this_tag ?? 0),
+        }))
+      : [];
+
+    return { statuses, tags };
+  }
+
+  const [allStatuses, tags] = await Promise.all([
+    loadGameStatuses(client),
+    loadTags(client),
+  ]);
+
+  return {
+    statuses: allStatuses.filter((s) => s.games_with_this_status > 0),
+    tags,
+  };
+}
+
 export interface LoadGameByIdOptions {
   backfillVods?: boolean;
 }
@@ -199,6 +293,9 @@ export interface FetchGamesParams {
   includedTagIds?: number[];
   excludedTagIds?: number[];
   tagMode?: "and" | "any";
+  scopeStatusIds?: number[];
+  scopeTagIds?: number[];
+  scopeTagMode?: "and" | "any";
   sort?: GameSortOption;
   offset?: number;
   limit?: number;
@@ -221,6 +318,9 @@ export async function fetchGames(
     includedTagIds = [],
     excludedTagIds = [],
     tagMode = "and",
+    scopeStatusIds = [],
+    scopeTagIds = [],
+    scopeTagMode = "any",
     sort = "name_asc",
     offset = 0,
     limit = 24,
@@ -238,6 +338,9 @@ export async function fetchGames(
     p_limit: limit,
     p_offset: offset,
     p_tag_mode: tagMode,
+    p_scope_status: scopeStatusIds,
+    p_scope_tags: scopeTagIds,
+    p_scope_tag_mode: scopeTagMode,
   });
 
   if (error) {

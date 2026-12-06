@@ -3,8 +3,8 @@
 // `window`/`document` so it never touches the browser.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { GameDetails, RankingCategory } from "@/types";
-import { fetchGames } from "./games";
+import type { GameDetails, GameStatus, RankingCategory, Tag } from "@/types";
+import { fetchGames, loadGameFilterOptions } from "./games";
 
 export interface RankingGameItem {
   id: number;
@@ -170,10 +170,12 @@ export interface RankingCategoryPageData {
   podiumItems: RankingGameItem[];
   initialGames: GameDetails[];
   totalGames: number;
+  filterStatuses: GameStatus[];
+  filterTags: Tag[];
 }
 
 /**
- * Loads category metadata, initial game pool, and user podium items (only when authenticated)
+ * Loads category metadata, initial game pool, filter options, and user podium items (only when authenticated)
  * for any ranking category page.
  */
 export async function loadRankingCategoryPageData(
@@ -182,6 +184,9 @@ export async function loadRankingCategoryPageData(
     slug: string;
     year?: number;
     userId?: string;
+    scopeStatusIds?: number[];
+    scopeTagIds?: number[];
+    scopeTagMode?: "and" | "any";
     includedStatusIds?: number[];
     includedTagIds?: number[];
     tagMode?: "and" | "any";
@@ -191,26 +196,41 @@ export async function loadRankingCategoryPageData(
     slug,
     year = 2026,
     userId,
+    scopeStatusIds,
+    scopeTagIds,
+    scopeTagMode,
     includedStatusIds = [],
     includedTagIds = [],
-    tagMode = "and",
+    tagMode = "any",
   } = options;
+
+  const effectiveScopeStatusIds = scopeStatusIds ?? includedStatusIds;
+  const effectiveScopeTagIds = scopeTagIds ?? includedTagIds;
+  const effectiveScopeTagMode = scopeTagMode ?? tagMode;
 
   const category = await loadRankingCategoryBySlug(client, slug);
   if (!category) return null;
 
-  const [podiumItems, { games: initialGames, total: totalGames }] =
-    await Promise.all([
-      userId
-        ? loadPodiumGames(client, category.id, year, userId)
-        : Promise.resolve([]),
-      loadRankingSearchGames(client, {
-        limit: 24,
-        includedStatusIds,
-        includedTagIds,
-        tagMode,
-      }),
-    ]);
+  const [
+    podiumItems,
+    { games: initialGames, total: totalGames },
+    filterOptions,
+  ] = await Promise.all([
+    userId
+      ? loadPodiumGames(client, category.id, year, userId)
+      : Promise.resolve([]),
+    loadRankingSearchGames(client, {
+      limit: 24,
+      scopeStatusIds: effectiveScopeStatusIds,
+      scopeTagIds: effectiveScopeTagIds,
+      scopeTagMode: effectiveScopeTagMode,
+    }),
+    loadGameFilterOptions(client, {
+      statusIds: effectiveScopeStatusIds,
+      tagIds: effectiveScopeTagIds,
+      tagMode: effectiveScopeTagMode,
+    }),
+  ]);
 
   return {
     category,
@@ -218,6 +238,8 @@ export async function loadRankingCategoryPageData(
     podiumItems,
     initialGames,
     totalGames,
+    filterStatuses: filterOptions.statuses,
+    filterTags: filterOptions.tags,
   };
 }
 
@@ -227,8 +249,9 @@ export async function loadRankingCategoryPageData(
  * both the catalog and ranking search surfaces share a single database round
  * trip instead of the previous two-stage countQuery + gamesQuery waterfall.
  *
- * Pass `includedStatusIds` to scope the pool to specific game statuses
- * (e.g. `[2]` for "Vuela Alto"-only pages).
+ * Pass `scopeStatusIds` / `scopeTagIds` to scope the pool to specific category
+ * criteria (e.g. `[2]` for "Vuela Alto"-only pages), while still allowing user-level
+ * include/exclude status and tag filters on top.
  */
 export async function loadRankingSearchGames(
   client: SupabaseClient,
@@ -236,8 +259,13 @@ export async function loadRankingSearchGames(
     query?: string;
     offset?: number;
     limit?: number;
+    scopeStatusIds?: number[];
+    scopeTagIds?: number[];
+    scopeTagMode?: "and" | "any";
     includedStatusIds?: number[];
+    excludedStatusIds?: number[];
     includedTagIds?: number[];
+    excludedTagIds?: number[];
     tagMode?: "and" | "any";
   } = {},
 ): Promise<{ games: GameDetails[]; total: number }> {
@@ -245,8 +273,13 @@ export async function loadRankingSearchGames(
     query = "",
     offset = 0,
     limit = 24,
+    scopeStatusIds = [],
+    scopeTagIds = [],
+    scopeTagMode = "any",
     includedStatusIds = [],
+    excludedStatusIds = [],
     includedTagIds = [],
+    excludedTagIds = [],
     tagMode = "and",
   } = options;
   return fetchGames(client, {
@@ -254,8 +287,13 @@ export async function loadRankingSearchGames(
     offset,
     limit,
     sort: "name_asc",
+    scopeStatusIds,
+    scopeTagIds,
+    scopeTagMode,
     includedStatusIds,
+    excludedStatusIds,
     includedTagIds,
+    excludedTagIds,
     tagMode,
   });
 }
