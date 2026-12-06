@@ -1,7 +1,7 @@
 ---
 module: rankings
 owner_area: product
-last_verified_against_commit: 1ecd314
+last_verified_against_commit: 71c2924
 depends_on: [data-layer, query-optimization, routing-ui]
 ---
 
@@ -16,6 +16,7 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
 - Hub page at `/ranking` displays categories/tracks (`ranking_categories` table).
 - Standalone category ranking pages with reusable sidebar filter panel (`GameFilterPanel`):
   - `/ranking/goty` (`goty.astro`): Overall Game of the Year (status + tag filters).
+  - `/ranking/completados` (`completados.astro`): Games with "Completado" status (`scope_status_id = 1`); shows tag/genre filters only (`showStatusFilters={false}`).
   - `/ranking/vuela-alto` (`vuela-alto.astro`): Games with "Vuela Alto" status (`scope_status_id = 2`); shows tag/genre filters only (`showStatusFilters={false}`).
   - `/ranking/roguelike` (`roguelike.astro`): Games with any roguelike tag (`68, 250, 251, 252`, `scope_tag_mode = any`); shows both status + tag filters scoped to the roguelike pool.
   - `/ranking/terror` (`terror.astro`): Games with any terror tag (`289, 290`, `scope_tag_mode = any`); shows both status + tag filters scoped to the terror pool.
@@ -32,7 +33,7 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
 
 | Table                | Purpose                                                    | Key columns                                                                                                    |
 | -------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `ranking_categories` | Award categories / tracks                                  | `id, name, slug (UNIQUE), description, cover_url, created_at`                                                  |
+| `ranking_categories` | Award categories / tracks                                  | `id, name, slug (UNIQUE), description, cover_url, display_order, created_at`                                   |
 | `ranking_items`      | User-scoped ranked game placement in a category for a year | `id, user_id (FK→auth.users), year, category_id (FK→ranking_categories), game_id (FK→games), rank, created_at` |
 
 ### Constraints
@@ -51,6 +52,7 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
 
 ### Indexes
 
+- `idx_ranking_categories_display_order` on `ranking_categories(display_order asc, id asc)`
 - `idx_ranking_items_user_id` on `ranking_items(user_id)`
 - `idx_ranking_items_category_id` on `ranking_items(category_id)`
 - `idx_ranking_items_game_id` on `ranking_items(game_id)`
@@ -73,7 +75,8 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
 // 1. Categories for hub panels
 const { data: categories } = await supabase
   .from("ranking_categories")
-  .select("id, name, slug, description, cover_url, created_at")
+  .select("id, name, slug, description, cover_url, display_order, created_at")
+  .order("display_order", { ascending: true })
   .order("id", { ascending: true });
 
 // 2. Podium items for a category, year, and user
