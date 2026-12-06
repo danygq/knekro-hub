@@ -1,7 +1,7 @@
 ---
 module: agent-onboarding
 owner_area: repo-wide
-last_verified_against_commit: 27ce23c
+last_verified_against_commit: 6fc88f4
 depends_on: [ARCHITECTURE.md, docs/INDEX.md]
 ---
 
@@ -39,8 +39,8 @@ inquiries:
   `docs/AGENT_PROTOCOL.md`](docs/AGENT_PROTOCOL.md).
 - **No new deps without reason.** Check `package.json` first; the stack is deliberately small.
 - **Don't hallucinate schema.** Confirmed tables are documented in `docs/modules/data-layer.md` (`streams`,
-  `twitch_channel_update`, `game_status`, `games`, `games_user_votes`, `tags`, `games_tags`, `roles`, `user_roles`,
-  `audit_logs`, `ranking_categories`, `ranking_items`). Anything else is inferred — verify against Supabase before
+  `twitch_channel_update`, `game_status`, `games`, `games_statuses`, `games_user_votes`, `tags`, `games_tags`, `roles`,
+  `user_roles`, `audit_logs`, `ranking_categories`, `ranking_items`). Anything else is inferred — verify against Supabase before
   relying on it. Mark unknowns "unclear — needs confirmation".
 
 ## Development workflow

@@ -109,8 +109,7 @@ const statuses = canEdit ? await loadGameStatuses(dbClient) : [];
         <GameNameEditor gameId={game.id} name={game.name} canEdit={canEdit} />
         <GameStatusEditor
           gameId={game.id}
-          currentStatusId={game.game_status_id}
-          currentStatusName={game.status_name}
+          currentStatuses={game.statuses}
           canEdit={canEdit}
           statuses={statuses}
         />

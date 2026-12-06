@@ -18,7 +18,8 @@ export interface RawStreamActivity {
   game_name: string | null;
   cover_url: string | null;
   avg_vote: number | null;
-  status_name: string | null;
+  status_name?: string | null;
+  status_names?: string[] | null;
 }
 
 export interface StreamActivitySegment {
@@ -36,7 +37,7 @@ export interface StreamActivitySegment {
   game_name: string | null;
   cover_url: string | null;
   avg_vote: number | null;
-  status_name: string | null;
+  status_names: string[];
 }
 
 export interface StreamWithActivities {
@@ -78,7 +79,7 @@ export interface MonthlyGameRankingItem {
   game_name: string;
   cover_url: string | null;
   avg_vote: number | null;
-  status_name: string | null;
+  status_names: string[];
   total_duration_seconds: number;
   total_duration_text: string;
   stream_count: number;

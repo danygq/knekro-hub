@@ -3,8 +3,18 @@
 // `window`/`document` so it never touches the browser.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { GameDetails, GameStatus, RankingCategory, Tag } from "@/types";
-import { fetchGames, loadGameFilterOptions } from "./games";
+import type {
+  GameDetails,
+  GameStatus,
+  GameStatusRef,
+  RankingCategory,
+  Tag,
+} from "@/types";
+import {
+  fetchGames,
+  loadGameFilterOptions,
+  normalizeGameStatuses,
+} from "./games";
 
 export interface RankingGameItem {
   id: number;
@@ -19,8 +29,20 @@ export interface RankingGameItem {
     cover_url: string | null;
     avg_vote: number | null;
     vote_count: number | null;
-    status: { id: number; name: string } | null;
+    statuses: GameStatusRef[];
   } | null;
+}
+
+function extractEmbeddedStatuses(rawGameStatuses: unknown): GameStatusRef[] {
+  if (!Array.isArray(rawGameStatuses)) return [];
+  const flattened = rawGameStatuses.flatMap((entry: any) =>
+    Array.isArray(entry?.status)
+      ? entry.status
+      : entry?.status
+        ? [entry.status]
+        : [],
+  );
+  return normalizeGameStatuses(flattened);
 }
 
 /**
@@ -76,7 +98,7 @@ export async function loadPodiumGames(
   let query = client
     .from("ranking_items")
     .select(
-      "id, user_id, year, category_id, game_id, rank, game:games!game_id(id, name, cover_url, avg_vote, vote_count, status:game_status!game_status_id(id, name))",
+      "id, user_id, year, category_id, game_id, rank, game:games!game_id(id, name, cover_url, avg_vote, vote_count, game_statuses:games_statuses(status:game_status(id, name)))",
     )
     .eq("category_id", categoryId)
     .eq("year", year)
@@ -96,7 +118,29 @@ export async function loadPodiumGames(
     return [];
   }
 
-  return (data as unknown as RankingGameItem[]) ?? [];
+  return ((data ?? []) as any[]).map((row) => {
+    const rawGame = Array.isArray(row.game) ? row.game[0] : row.game;
+    return {
+      id: Number(row.id),
+      user_id: String(row.user_id),
+      year: Number(row.year),
+      category_id: Number(row.category_id),
+      game_id: Number(row.game_id),
+      rank: Number(row.rank),
+      game: rawGame
+        ? {
+            id: Number(rawGame.id),
+            name: String(rawGame.name),
+            cover_url: rawGame.cover_url ?? null,
+            avg_vote:
+              rawGame.avg_vote != null ? Number(rawGame.avg_vote) : null,
+            vote_count:
+              rawGame.vote_count != null ? Number(rawGame.vote_count) : null,
+            statuses: extractEmbeddedStatuses(rawGame.game_statuses),
+          }
+        : null,
+    };
+  });
 }
 
 export interface LocalPodiumPlacement {
@@ -121,7 +165,7 @@ export async function loadPodiumGamesByIds(
   const { data, error } = await client
     .from("games")
     .select(
-      "id, name, cover_url, avg_vote, vote_count, status:game_status!game_status_id(id, name)",
+      "id, name, cover_url, avg_vote, vote_count, game_statuses:games_statuses(status:game_status(id, name))",
     )
     .in("id", uniqueGameIds);
 
@@ -132,16 +176,13 @@ export async function loadPodiumGamesByIds(
 
   const gamesById = new Map<number, RankingGameItem["game"]>();
   for (const row of (data ?? []) as any[]) {
-    const rawStatus = Array.isArray(row.status) ? row.status[0] : row.status;
     gamesById.set(Number(row.id), {
       id: Number(row.id),
       name: String(row.name),
       cover_url: row.cover_url ?? null,
       avg_vote: row.avg_vote != null ? Number(row.avg_vote) : null,
       vote_count: row.vote_count != null ? Number(row.vote_count) : null,
-      status: rawStatus
-        ? { id: Number(rawStatus.id), name: String(rawStatus.name) }
-        : null,
+      statuses: extractEmbeddedStatuses(row.game_statuses),
     });
   }
 

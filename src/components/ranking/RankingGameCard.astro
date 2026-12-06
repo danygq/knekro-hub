@@ -21,7 +21,7 @@ const { game, categoryId, year, loading = "lazy" } = Astro.props;
 >
   <div class="relative bg-(--knk-surface-2) knk-grid-bg overflow-hidden aspect-2/3">
     <GameCover coverUrl={game.cover_url} name={game.name} loading={loading} />
-    <GameStatusBadge status={game.status} />
+    <GameStatusBadge statuses={game.statuses} />
     <RankingMedalOverlay gameId={game.id} categoryId={categoryId} year={year} />
   </div>
 

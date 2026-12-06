@@ -10,6 +10,7 @@ interface Props {
   gameId: number;
   errorFallback: string;
   afterSuccess?: string;
+  submitDisabledExpr?: string;
   class?: string;
 }
 
@@ -21,11 +22,15 @@ const {
   gameId,
   errorFallback,
   afterSuccess = "",
+  submitDisabledExpr = "",
   class: className = "left-0 right-0 top-full mt-2",
 } = Astro.props;
 
 const safeFallback = JSON.stringify(errorFallback);
 const afterRequestHandler = `isSubmitting = false; if ($event.detail.failed) { errorMsg = $event.detail.xhr?.responseText || ${safeFallback}; }${afterSuccess ? ` else { ${afterSuccess} }` : ""}`;
+const submitDisabledBinding = submitDisabledExpr
+  ? `isSubmitting || (${submitDisabledExpr})`
+  : "isSubmitting";
 ---
 
 <div
@@ -92,8 +97,8 @@ const afterRequestHandler = `isSubmitting = false; if ($event.detail.failed) { e
         </button>
         <button
           type="submit"
-          :disabled="isSubmitting"
-          class="inline-flex items-center justify-center gap-1.5 px-3 py-1 text-[11px] font-semibold text-white bg-(--knk-primary) hover:bg-(--knk-primary)/90 rounded transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+          :disabled={submitDisabledBinding}
+          class="inline-flex items-center justify-center gap-1.5 px-3 py-1 text-[11px] font-semibold text-white bg-(--knk-primary) hover:bg-(--knk-primary)/90 rounded transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
         >
           <span x-show="isSubmitting" x-cloak class="inline-flex">
             <Spinner class="size-3 text-white" />

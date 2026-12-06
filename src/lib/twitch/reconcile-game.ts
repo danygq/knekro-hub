@@ -10,7 +10,6 @@ export interface ReconcileGameResult {
     id: number;
     name: string | null;
     twitch_game_id: string | null;
-    game_status_id: number | null;
     last_played_at?: string | null;
   } | null;
 }
@@ -22,8 +21,8 @@ export interface ReconcileGameResult {
  * 2. Fallback Lookup by `name` (case-insensitive): If not found by ID, query `games` via `.ilike('name', category_name)`.
  *    If found with `twitch_game_id IS NULL`, update the existing record to backfill `twitch_game_id` and `last_played_at`.
  *    Also fetches a cover (IGDB with SteamGridDB fallback) when `cover_url` is null.
- * 3. Create New Game: If neither query yields a match, insert a new record with default `game_status_id = 11`
- *    and `last_played_at = timestamp`.
+ * 3. Create New Game: If neither query yields a match, insert a new record with `last_played_at = timestamp`
+ *    and assign the default status (`status_id = 11`, "EN PROGRESO") in `public.games_statuses`.
  *    Immediately attempts a cover fetch (IGDB with SteamGridDB fallback) and writes `cover_url` if a match is found.
  */
 export async function reconcileGame(
@@ -59,7 +58,7 @@ export async function reconcileGame(
   // 1. Lookup by twitch_game_id
   const { data: existingById, error: idError } = await supabaseAdmin
     .from("games")
-    .select("id, name, twitch_game_id, game_status_id, last_played_at")
+    .select("id, name, twitch_game_id, last_played_at")
     .eq("twitch_game_id", trimmedId)
     .maybeSingle();
 
@@ -97,7 +96,7 @@ export async function reconcileGame(
   // 2. Fallback Lookup by name (Case-Insensitive)
   const { data: matchedByName, error: nameError } = await supabaseAdmin
     .from("games")
-    .select("id, name, twitch_game_id, game_status_id, last_played_at")
+    .select("id, name, twitch_game_id, last_played_at")
     .ilike("name", trimmedName)
     .limit(1)
     .maybeSingle();
@@ -124,9 +123,7 @@ export async function reconcileGame(
         .from("games")
         .update(updatePayload)
         .eq("id", matchedByName.id)
-        .select(
-          "id, name, twitch_game_id, game_status_id, cover_url, last_played_at",
-        )
+        .select("id, name, twitch_game_id, cover_url, last_played_at")
         .single();
 
       if (updateError) {
@@ -245,10 +242,9 @@ export async function reconcileGame(
     .insert({
       name: trimmedName,
       twitch_game_id: trimmedId,
-      game_status_id: 11,
       last_played_at: initialPlayedAt,
     })
-    .select("id, name, twitch_game_id, game_status_id, last_played_at")
+    .select("id, name, twitch_game_id, last_played_at")
     .single();
 
   if (insertError) {
@@ -257,6 +253,17 @@ export async function reconcileGame(
       insertError,
     );
     return { action: "created", game: null };
+  }
+
+  const { error: statusInsertError } = await supabaseAdmin
+    .from("games_statuses")
+    .insert({ game_id: newGame.id, status_id: 11 });
+
+  if (statusInsertError) {
+    console.error(
+      `[Twitch Reconcile] Failed to assign default status (11) for "${newGame.name}" (id: ${newGame.id}):`,
+      statusInsertError,
+    );
   }
 
   console.log(`Game ${newGame.name} was added to the database.`);

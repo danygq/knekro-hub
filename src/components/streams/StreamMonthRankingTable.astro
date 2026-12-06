@@ -74,11 +74,11 @@ const { games } = Astro.props;
               </a>
 
               <div class="mt-1 flex flex-wrap items-center gap-2">
-                {game.status_name && (
+                {game.status_names.map((statusName) => (
                   <span class="text-[10px] font-semibold px-2 py-0.5 rounded-xs bg-(--knk-surface-2) text-(--knk-text-muted) border border-(--knk-line)">
-                    {game.status_name}
+                    {statusName}
                   </span>
-                )}
+                ))}
 
                 {game.avg_vote != null && (
                   <span

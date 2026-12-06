@@ -80,11 +80,11 @@ const { segments } = Astro.props;
                 </span>
 
                 <div class="mt-1 flex flex-wrap items-center gap-2">
-                  {segment.status_name && (
+                  {segment.status_names.map((statusName) => (
                     <span class="text-[10px] font-semibold px-1.5 py-0.25 rounded-xs bg-(--knk-surface) text-(--knk-primary) border border-(--knk-line)">
-                      {segment.status_name}
+                      {statusName}
                     </span>
-                  )}
+                  ))}
 
                   {segment.avg_vote != null && (
                     <span

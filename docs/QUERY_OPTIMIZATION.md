@@ -1,7 +1,7 @@
 ---
 module: query-optimization
 owner_area: backend
-last_verified_against_commit: 27ce23c
+last_verified_against_commit: 6fc88f4
 depends_on: [data-layer]
 ---
 
@@ -24,26 +24,28 @@ Hard requirement for this repo: every read is column-scoped, join-aware, and ind
 ## Embedding (joins) — do this
 
 ```ts
-// games list with status name, one round-trip, scoped columns (confirmed schema)
+// games list with many-to-many statuses, one round-trip, scoped columns (confirmed schema)
 const { data } = await supabase
   .from("games")
   .select(
-    "id, name, cover_url, avg_vote, vote_count, status:game_status!game_status_id(id, name)",
+    "id, name, cover_url, avg_vote, vote_count, game_statuses:games_statuses(status:game_status(id, name))",
   )
   .order("id", { ascending: true })
   .range(0, 23);
 ```
 
 ```ts
-// filter by embedded FK (games in a status) — inner join semantics
+// filter by embedded junction FK (games in a status) — inner join semantics
 supabase
   .from("games")
-  .select("id, name, status:game_status!inner(name)")
-  .eq("status.name", "En progreso");
+  .select(
+    "id, name, game_statuses:games_statuses!inner(status:game_status!inner(name))",
+  )
+  .eq("game_statuses.status.name", "En progreso");
 ```
 
-When PostgREST needs a nudge (multiple FK paths, or to be explicit), name the FK in the embed — `/games` does this:
-`status:game_status!game_status_id(id, name)`. Same result, no guessing.
+When PostgREST needs a nudge (multiple FK paths, or to be explicit), name the FK or junction embed — `lib/ranking.ts` does this:
+`game_statuses:games_statuses(status:game_status(id, name))`. Same result, no guessing.
 
 Anti-pattern (N+1): fetching games, then a `game_status` query per row. Never.
 
@@ -51,21 +53,22 @@ Anti-pattern (N+1): fetching games, then a `game_status` query per row. Never.
 
 ### Confirmed (from DDL)
 
-| Table              | Index                                                               | Serves                                      |
-| ------------------ | ------------------------------------------------------------------- | ------------------------------------------- |
-| `game_status`      | `game_status_name_key` (unique on name)                             | uniqueness on status name                   |
-| `games`            | `games_pkey` (PK on id)                                             | primary lookup                              |
-| `games_user_votes` | `games_user_votes_user_id_game_id_key` (unique on user_id, game_id) | per-user lookup/upsert (votes)              |
-| `games_user_votes` | `games_user_votes_game_id_idx` (btree on game_id)                   | trigger aggregation lookup on votes by game |
+| Table              | Index                                                                                                                 | Serves                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `game_status`      | `game_status_name_key` (unique on name)                                                                               | uniqueness on status name                                   |
+| `games`            | `games_pkey` (PK on id)                                                                                               | primary lookup                                              |
+| `games_statuses`   | `games_statuses_pkey` (PK on `game_id, status_id`), `idx_games_statuses_status_id` (`status_id, game_id`)             | many-to-many game status assignments & status filter lookup |
+| `games_tags`       | `games_tags_pkey` (PK on `game_id, tag_id`), `idx_games_tags_tag_id` (`tag_id`), `idx_games_tags_game_id` (`game_id`) | many-to-many game tag assignments                           |
+| `games_user_votes` | `games_user_votes_user_id_game_id_key` (unique on user_id, game_id)                                                   | per-user lookup/upsert (votes)                              |
+| `games_user_votes` | `games_user_votes_game_id_idx` (btree on game_id)                                                                     | trigger aggregation lookup on votes by game                 |
 
 ### Suggested (inferred from access patterns — validate with `EXPLAIN ANALYZE`)
 
-| Table           | Index                                                                                              | Serves                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `games`         | `(game_status_id)`                                                                                 | status filter (FK column is not auto-indexed in Postgres; needed by search & filter) |
-| `games`         | `(last_played_at desc nulls last, id asc)`                                                         | homepage recent games & `/games` `last_played_desc` sort                             |
-| `ranking_items` | `(user_id, year, category_id, rank)` composite, `(user_id)` FK, `(category_id)` FK, `(game_id)` FK | user rankings, podium queries, embed joins                                           |
-| `streams`       | `(started_at desc, id desc) WHERE (ended_at IS NOT NULL)`                                          | homepage recent finished streams (`get_recent_streams`)                              |
+| Table           | Index                                                                                              | Serves                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `games`         | `(last_played_at desc nulls last, id asc)`                                                         | homepage recent games & `/games` `last_played_desc` sort |
+| `ranking_items` | `(user_id, year, category_id, rank)` composite, `(user_id)` FK, `(category_id)` FK, `(game_id)` FK | user rankings, podium queries, embed joins               |
+| `streams`       | `(started_at desc, id desc) WHERE (ended_at IS NOT NULL)`                                          | homepage recent finished streams (`get_recent_streams`)  |
 
 Verify a query hits an index: `EXPLAIN ANALYZE` in Supabase SQL editor → expect `Index Scan`, not `Seq Scan`, on
 filtered/sorted columns.

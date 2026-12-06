@@ -83,7 +83,7 @@ const { data: categories } = await supabase
 const { data: podium } = await supabase
   .from("ranking_items")
   .select(
-    "id, user_id, year, category_id, game_id, rank, game:games!game_id(id, name, cover_url, avg_vote, vote_count, status:game_status!game_status_id(id, name))",
+    "id, user_id, year, category_id, game_id, rank, game:games!game_id(id, name, cover_url, avg_vote, vote_count, game_statuses:games_statuses(status:game_status(id, name)))",
   )
   .eq("category_id", categoryId)
   .eq("year", year)
@@ -104,7 +104,7 @@ await assignPodiumGame(supabase, {
 ## Search Query Architecture (unified, Issue #65)
 
 `loadRankingSearchGames` in `src/lib/ranking.ts` delegates to `fetchGames` from
-`src/lib/games.ts`, which executes a single `get_user_games` Postgres RPC call.
+`src/lib/games.ts`, which executes a single `get_user_games_v2` Postgres RPC call.
 
 This eliminates the previous two-stage waterfall (a `head: true` count query
 followed by a range select) and aligns ranking search with the `/games` catalog
