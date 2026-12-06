@@ -1,3 +1,7 @@
-# Ignore artifacts:
+# Ignore artifacts & generated files:
 build
 coverage
+dist
+.astro
+.vercel
+pnpm-lock.yaml
