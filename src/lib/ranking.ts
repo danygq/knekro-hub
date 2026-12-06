@@ -24,14 +24,15 @@ export interface RankingGameItem {
 }
 
 /**
- * Loads all ranking categories ordered by ID.
+ * Loads all ranking categories ordered by display_order, then ID.
  */
 export async function loadRankingCategories(
   client: SupabaseClient,
 ): Promise<RankingCategory[]> {
   const { data, error } = await client
     .from("ranking_categories")
-    .select("id, name, slug, description, cover_url, created_at")
+    .select("id, name, slug, description, cover_url, display_order, created_at")
+    .order("display_order", { ascending: true })
     .order("id", { ascending: true });
 
   if (error) {
@@ -51,7 +52,7 @@ export async function loadRankingCategoryBySlug(
 ): Promise<RankingCategory | null> {
   const { data, error } = await client
     .from("ranking_categories")
-    .select("id, name, slug, description, cover_url, created_at")
+    .select("id, name, slug, description, cover_url, display_order, created_at")
     .eq("slug", slug)
     .maybeSingle();
 
