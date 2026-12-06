@@ -1,7 +1,7 @@
 ---
 module: rankings
 owner_area: product
-last_verified_against_commit: 71c2924
+last_verified_against_commit: 54e021e
 depends_on: [data-layer, query-optimization, routing-ui]
 ---
 
@@ -21,6 +21,7 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
   - `/ranking/roguelike` (`roguelike.astro`): Games with any roguelike tag (`68, 250, 251, 252`, `scope_tag_mode = any`); shows both status + tag filters scoped to the roguelike pool.
   - `/ranking/terror` (`terror.astro`): Games with any terror tag (`289, 290`, `scope_tag_mode = any`); shows both status + tag filters scoped to the terror pool.
   - `/ranking/incremental` (`incremental.astro`): Games with incremental tag (`149`); shows both status + tag filters scoped to the incremental pool.
+  - `/ranking/ad` (`ad.astro`): Games with "#AD" status (`scope_status_id = 3`); shows tag/genre filters only (`showStatusFilters={false}`).
 - Dual persistence mode based on session authentication (`Astro.locals.user`):
   - **Authenticated users**: Podiums load from and persist to Supabase (`ranking_items` table with `user_id`) via `POST /api/ranking/podium`.
   - **Unauthenticated guests**: Podiums load from and persist to browser `localStorage` (`knk_ranking_podiums` via `src/lib/rankingLocalStorage.ts`) keyed by `${year}:${categoryId}`, and render via the stateless read-only `POST /api/ranking/podium-preview` endpoint.
