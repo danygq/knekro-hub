@@ -1,5 +1,9 @@
 ---
 import Layout from "@/layouts/Layout.astro";
+import HomeRecentGames from "@/components/home/HomeRecentGames.astro";
+import HomeRecentStreams from "@/components/home/HomeRecentStreams.astro";
+import { loadRecentGames } from "@/lib/games";
+import { loadHomeStreams } from "@/lib/streams";
 import {
   formatStreamStartTime,
   formatStreamElapsedTime,
@@ -17,27 +21,14 @@ if (code) {
 }
 
 const dbClient = Astro.locals.supabase;
+const user = Astro.locals.user;
 
-const [postsResult, streamResult] = await Promise.all([
-  dbClient
-    .from("posts")
-    .select("id,title,excerpt,created_at")
-    .order("created_at", { ascending: false })
-    .limit(10),
-  dbClient
-    .from("streams")
-    .select("id,started_at,ended_at")
-    .order("started_at", { ascending: false })
-    .limit(1)
-    .maybeSingle(),
+const [homeStreams, recentGames] = await Promise.all([
+  loadHomeStreams(dbClient, 5),
+  loadRecentGames(dbClient, { userId: user?.id, limit: 5 }),
 ]);
 
-const latestPosts = postsResult.data ?? [];
-const latestStream = streamResult.data;
-
-const isLive = Boolean(
-  latestStream && latestStream.started_at && !latestStream.ended_at,
-);
+const { latestStream, isLive, recentStreams } = homeStreams;
 
 const streamStartedFormatted =
   isLive && latestStream?.started_at
@@ -72,67 +63,84 @@ const lastStreamFormatted = latestStream?.started_at
       })}
     ></script>
   </Fragment>
-  <div class="mb-8">
-    <p class="knk-eyebrow mb-2">Directo desde Twitch</p>
+
+  <div class="mb-6 pb-5 border-b border-(--knk-line)">
+    <p class="knk-eyebrow mb-3">Directo desde Twitch</p>
+    <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+      {isLive ? (
+        <>
+          <div class="knk-notch-sm inline-flex items-center gap-2 px-3 py-1 bg-(--knk-red-400)/10 border border-(--knk-red-400)/40 text-sm font-medium text-(--knk-text)">
+            <span class="w-1.5 h-1.5 rounded-full bg-(--knk-red-400) animate-pulse" />
+            En vivo
+          </div>
+          <div
+            id="stream-live-timer"
+            data-started-at={latestStream?.started_at}
+            class="text-sm text-(--knk-text-muted)"
+          >
+            Empezó a las{" "}
+            <span class="text-(--knk-text)">{streamStartedFormatted}</span>{" "}
+            <span id="stream-elapsed-time" class="text-(--knk-text)">
+              ({streamElapsedFormatted})
+            </span>
+          </div>
+        </>
+      ) : (
+        <>
+          <div class="knk-notch-sm inline-flex items-center gap-2 px-3 py-1 bg-(--knk-surface-2) border border-(--knk-line) text-sm font-medium text-(--knk-text-muted)">
+            <span class="w-1.5 h-1.5 rounded-full bg-(--knk-text-muted)" />
+            Desconectado
+          </div>
+          <div class="text-sm text-(--knk-text-muted)">
+            Último stream:{" "}
+            {latestStream ? (
+              <a
+                href={`/streams/${latestStream.id}`}
+                class="text-(--knk-text) hover:text-(--knk-primary) transition-colors underline decoration-(--knk-line-strong) underline-offset-4"
+              >
+                {lastStreamFormatted}
+              </a>
+            ) : (
+              <span class="text-(--knk-text)">--</span>
+            )}
+          </div>
+        </>
+      )}
+    </div>
   </div>
 
-  <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- 1. Stream player & live status -->
-    <div class="lg:col-span-2">
-      <div class="relative">
-        <div class="aspect-video bg-(--knk-surface) overflow-hidden border border-(--knk-line)">
-          <iframe
-            id="twitch-player"
-            allowfullscreen
-            class="border-0 w-full h-full"
-          ></iframe>
+  <section class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(340px,28%,450px)] gap-6">
+    {/* 1. Stream player (only rendered when live) */}
+    {isLive && (
+      <div class="order-1 lg:col-start-1 lg:row-start-1">
+        <div class="relative">
+          <div class="aspect-video bg-(--knk-surface) overflow-hidden border border-(--knk-line)">
+            <iframe
+              id="twitch-player"
+              allowfullscreen
+              class="border-0 w-full h-full"
+            ></iframe>
+          </div>
+          <span class="pointer-events-none absolute -top-px -left-px w-5 h-5 border-t-2 border-l-2 border-(--knk-primary)"></span>
+          <span class="pointer-events-none absolute -top-px -right-px w-5 h-5 border-t-2 border-r-2 border-(--knk-primary)"></span>
+          <span class="pointer-events-none absolute -bottom-px -left-px w-5 h-5 border-b-2 border-l-2 border-(--knk-primary)"></span>
+          <span class="pointer-events-none absolute -bottom-px -right-px w-5 h-5 border-b-2 border-r-2 border-(--knk-primary)"></span>
         </div>
-        <span class="pointer-events-none absolute -top-px -left-px w-5 h-5 border-t-2 border-l-2 border-(--knk-primary)"></span>
-        <span class="pointer-events-none absolute -top-px -right-px w-5 h-5 border-t-2 border-r-2 border-(--knk-primary)"></span>
-        <span class="pointer-events-none absolute -bottom-px -left-px w-5 h-5 border-b-2 border-l-2 border-(--knk-primary)"></span>
-        <span class="pointer-events-none absolute -bottom-px -right-px w-5 h-5 border-b-2 border-r-2 border-(--knk-primary)"></span>
       </div>
+    )}
 
-      <div class="mt-4 flex flex-wrap items-center gap-4 pb-6 border-b border-(--knk-line)">
-        {isLive ? (
-          <>
-            <div class="knk-notch-sm inline-flex items-center gap-2 px-3 py-1 bg-(--knk-red-400)/10 border border-(--knk-red-400)/40 text-sm font-medium text-(--knk-text)">
-              <span class="w-1.5 h-1.5 rounded-full bg-(--knk-red-400) animate-pulse" />
-              En vivo
-            </div>
-            <div
-              id="stream-live-timer"
-              data-started-at={latestStream?.started_at}
-              class="text-sm text-(--knk-text-muted)"
-            >
-              Empezó a las{" "}
-              <span class="text-(--knk-text)">{streamStartedFormatted}</span>{" "}
-              <span id="stream-elapsed-time" class="text-(--knk-text)">
-                ({streamElapsedFormatted})
-              </span>
-            </div>
-          </>
-        ) : (
-          <>
-            <div class="knk-notch-sm inline-flex items-center gap-2 px-3 py-1 bg-(--knk-surface-2) border border-(--knk-line) text-sm font-medium text-(--knk-text-muted)">
-              <span class="w-1.5 h-1.5 rounded-full bg-(--knk-text-muted)" />
-              Desconectado
-            </div>
-            <div class="text-sm text-(--knk-text-muted)">
-              Último stream:{" "}
-              <span class="text-(--knk-text)">{lastStreamFormatted}</span>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-
-    <!-- 2. Chat -->
-    <aside class="lg:col-start-3 lg:row-start-1 lg:row-span-2">
-      <div class="h-112.5 lg:h-[calc(100%-1.5rem)] min-h-125 border border-(--knk-line) bg-(--knk-surface) flex flex-col">
+    {/* 2. Chat */}
+    <aside
+      class={
+        isLive
+          ? "order-2 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-stretch"
+          : "order-2 lg:col-start-2 lg:row-start-1 lg:self-stretch"
+      }
+    >
+      <div class="lg:sticky lg:top-20 h-[460px] lg:h-[calc(100vh-6.5rem)] lg:max-h-[820px] lg:min-h-[500px] border border-(--knk-line) bg-(--knk-surface) flex flex-col">
         <div class="flex items-center justify-between px-4 py-2.5 border-b border-(--knk-line) bg-(--knk-surface-2)">
           <span class="font-(--font-display) text-sm tracking-tight">
-            Chat en vivo
+            {isLive ? "Chat en vivo" : "Chatea con los Offliners"}
           </span>
           <span class="text-xs text-(--knk-text-muted) uppercase tracking-wide">
             Twitch
@@ -142,60 +150,16 @@ const lastStreamFormatted = latestStream?.started_at
       </div>
     </aside>
 
-    <!-- 3. YouTube & posts -->
-    <div class="lg:col-span-2 space-y-10">
-      <section class="border border-(--knk-line) bg-(--knk-surface)">
-        <div class="px-4 py-2.5 border-b border-(--knk-line) bg-(--knk-surface-2)">
-          <span class="font-(--font-display) text-sm tracking-tight">
-            Último video
-          </span>
-        </div>
-        <div class="p-6 text-sm text-(--knk-text-muted)">
-          Feed de YouTube aquí
-        </div>
-      </section>
-
-      <section>
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="font-(--font-display) text-lg tracking-tight">
-            Publicaciones
-          </h2>
-          <span class="text-xs text-(--knk-text-faint) uppercase tracking-wide">
-            {latestPosts.length} recientes
-          </span>
-        </div>
-        <ul class="border-t border-(--knk-line) divide-y">
-          {latestPosts.length === 0 ? (
-            <li class="py-8 text-sm text-(--knk-text-muted)">
-              No hay publicaciones todavía.
-            </li>
-          ) : (
-            latestPosts.map((post) => (
-              <li>
-                <a
-                  href={`/posts/${post.id}`}
-                  class="group flex gap-4 py-5 pl-4 -ml-4 border-l-2 border-transparent hover:border-(--knk-primary) hover:bg-(--knk-surface)/60 transition-colors"
-                >
-                  <div class="flex-1 min-w-0">
-                    <h3 class="font-(--font-display) text-lg tracking-tight group-hover:text-(--knk-primary) transition-colors">
-                      {post.title}
-                    </h3>
-                    <p class="text-sm text-(--knk-text-muted) mt-1 leading-relaxed line-clamp-2">
-                      {post.excerpt}
-                    </p>
-                  </div>
-                  <time class="shrink-0 text-xs text-(--knk-text-faint) pt-1 tabular-nums">
-                    {new Date(post.created_at).toLocaleDateString("es-ES", {
-                      day: "2-digit",
-                      month: "short",
-                    })}
-                  </time>
-                </a>
-              </li>
-            ))
-          )}
-        </ul>
-      </section>
+    {/* 3. Recent streams & recent games */}
+    <div
+      class={
+        isLive
+          ? "order-3 lg:col-start-1 lg:row-start-2 space-y-10"
+          : "order-1 lg:col-start-1 lg:row-start-1 space-y-10"
+      }
+    >
+      <HomeRecentStreams streams={recentStreams} />
+      <HomeRecentGames games={recentGames} />
     </div>
   </section>
 
@@ -207,14 +171,14 @@ const lastStreamFormatted = latestStream?.started_at
 
       const playerIframe = document.getElementById(
         "twitch-player",
-      ) as HTMLIFrameElement;
+      ) as HTMLIFrameElement | null;
       if (playerIframe) {
         playerIframe.src = `https://player.twitch.tv/?channel=knekro&parent=${hostname}`;
       }
 
       const chatIframe = document.getElementById(
         "twitch-chat",
-      ) as HTMLIFrameElement;
+      ) as HTMLIFrameElement | null;
       if (chatIframe) {
         chatIframe.src = `https://www.twitch.tv/embed/knekro/chat?parent=${hostname}&darkpopout`;
       }

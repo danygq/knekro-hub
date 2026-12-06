@@ -269,6 +269,45 @@ export async function fetchGames(
   return { games, total };
 }
 
+/**
+ * Loads the most recently played games for the homepage via `get_recent_games` RPC.
+ */
+export async function loadRecentGames(
+  client: SupabaseClient,
+  options?: { userId?: string; limit?: number },
+): Promise<GameDetails[]> {
+  const { data, error } = await client.rpc("get_recent_games", {
+    p_user_id: options?.userId ?? null,
+    p_limit: options?.limit ?? 5,
+  });
+
+  if (error || !Array.isArray(data)) {
+    if (error) {
+      console.error("Error executing get_recent_games RPC:", error);
+    }
+    return [];
+  }
+
+  return (data as any[]).map((row) => ({
+    id: Number(row.id),
+    name: row.name,
+    cover_url: row.cover_url,
+    vote_count: row.vote_count,
+    avg_vote: row.avg_vote != null ? Number(row.avg_vote) : null,
+    game_status_id:
+      row.game_status_id != null ? Number(row.game_status_id) : null,
+    last_played_at: row.last_played_at ?? null,
+    status: row.status_name
+      ? {
+          id: Number(row.game_status_id),
+          name: row.status_name,
+          games_with_this_status: 0,
+        }
+      : { id: 0, name: "", games_with_this_status: 0 },
+    user_vote: row.user_vote != null ? [{ vote: Number(row.user_vote) }] : [],
+  }));
+}
+
 export interface UpdateGameStatusResult {
   success: boolean;
   error?: string;

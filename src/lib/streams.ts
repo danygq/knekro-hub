@@ -288,6 +288,41 @@ export async function loadStreamById(
   return mapRawStream(data);
 }
 
+export interface HomeStreamsData {
+  latestStream: StreamWithActivities | null;
+  isLive: boolean;
+  recentStreams: StreamWithActivities[];
+}
+
+/**
+ * Loads the latest stream (live if active) plus the most recent finished streams
+ * for the homepage via `get_recent_streams` RPC without external VOD backfill.
+ */
+export async function loadHomeStreams(
+  client: SupabaseClient,
+  limit = 5,
+): Promise<HomeStreamsData> {
+  const { data, error } = await client.rpc("get_recent_streams", {
+    p_limit: limit,
+  });
+
+  if (error || !Array.isArray(data)) {
+    if (error) {
+      console.error("Error executing get_recent_streams RPC:", error);
+    }
+    return { latestStream: null, isLive: false, recentStreams: [] };
+  }
+
+  const streams = data.map((raw) => mapRawStream(raw));
+  const latestStream = streams[0] ?? null;
+  const isLive = Boolean(latestStream?.is_live);
+  const recentStreams = isLive
+    ? streams.slice(1, 1 + limit)
+    : streams.slice(0, limit);
+
+  return { latestStream, isLive, recentStreams };
+}
+
 /**
  * Aggregates all game segments for streams belonging exclusively to the selected calendar month
  * (filtering day.isCurrentMonth === true and cataloged games with game_id != null),
