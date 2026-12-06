@@ -93,11 +93,12 @@ Renders `GamesLayout.astro` with fetched data and matching initial dropdown labe
 
 ### Home (`src/components/home/`)
 
-| Component                 | Role                                                                                                                                                     |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HomeRecentStreams.astro` | Lists up to 5 recent finished streams with date, broadcast time range, total duration, category/game chips, links to `/streams/[id]`, and `/streams` CTA |
-| `HomeRecentGames.astro`   | Responsive 5-up grid (`grid-cols-2 sm:grid-cols-3 xl:grid-cols-5`) of recently played games with header link to `/games`                                 |
-| `HomeGameCard.astro`      | Compact fluid 2:3 game card linking directly to `/games/[id]`, showing `GameCover`, status pill, personal vote badge (if logged in), and community avg   |
+| Component                 | Role                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `HomeRecentStreams.astro` | Lists up to 5 recent finished streams via `HomeStreamCard` with section header link to `/streams`                                                      |
+| `HomeStreamCard.astro`    | Stream summary card linking to `/streams/[id]`, displaying date, broadcast time range, total duration, and up to 4 category/game chips                 |
+| `HomeRecentGames.astro`   | Responsive 5-up grid (`grid-cols-2 sm:grid-cols-3 xl:grid-cols-5`) of recently played games with header link to `/games`                               |
+| `HomeGameCard.astro`      | Compact fluid 2:3 game card linking directly to `/games/[id]`, showing `GameCover`, status pill, personal vote badge (if logged in), and community avg |
 
 ### Games Library (`src/components/games/`)
 

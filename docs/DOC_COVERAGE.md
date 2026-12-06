@@ -26,7 +26,7 @@ Cross-checked against source at commit `0d27f3f`.
 ## Verified vs code
 
 - Tables `streams`, `twitch_channel_update`, `game_status`, `games`, `games_user_votes`, `tags`, `games_tags`, `roles`, `user_roles`, `audit_logs`, `ranking_categories`, `ranking_items`: **verified** — full DDL confirmed in Supabase.
-- Component suite under `src/components/home/` (`HomeRecentStreams`, `HomeRecentGames`, `HomeGameCard`): **verified** against implementation.
+- Component suite under `src/components/home/` (`HomeRecentStreams`, `HomeStreamCard`, `HomeRecentGames`, `HomeGameCard`): **verified** against implementation.
 - Component suite under `src/components/games/` (`GamesLayout`, `GamesFilterMenu`, `GameSearch`, `GameCard`,
   `GameCover`, badges, and vote overlay components) and Alpine stores (`store.ts`): **verified** against implementation.
 - API endpoints: `POST /api/games/vote.astro` and `GET /api/games/search.astro` (HTMX responses with OOB swaps):
