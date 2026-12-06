@@ -1,0 +1,44 @@
+---
+import type { StreamWithActivities } from "@/types/streams";
+import { ArrowRight, Tv } from "@lucide/astro";
+import HomeStreamCard from "./HomeStreamCard.astro";
+
+interface Props {
+  streams: StreamWithActivities[];
+}
+
+const { streams } = Astro.props;
+---
+
+<section aria-labelledby="home-recent-streams-heading">
+  <div class="flex items-center justify-between gap-4 mb-4">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <Tv class="size-5 text-(--knk-primary) shrink-0" />
+      <h2
+        id="home-recent-streams-heading"
+        class="font-(--font-display) text-xl tracking-tight truncate"
+      >
+        Últimos directos
+      </h2>
+    </div>
+    <a
+      href="/streams"
+      class="knk-btn-sm px-3 py-1.5 text-xs bg-(--knk-surface-2) hover:bg-(--knk-surface) text-(--knk-text-muted) hover:text-(--knk-text) border border-(--knk-line) hover:border-(--knk-line-strong) shrink-0"
+    >
+      <span>Ver todos</span>
+      <ArrowRight class="size-3.5" />
+    </a>
+  </div>
+
+  {streams.length === 0 ? (
+    <div class="p-6 border border-(--knk-line) bg-(--knk-surface) text-sm text-(--knk-text-muted)">
+      No hay directos registrados todavía.
+    </div>
+  ) : (
+    <div class="flex flex-col gap-3">
+      {streams.map((stream) => (
+        <HomeStreamCard stream={stream} />
+      ))}
+    </div>
+  )}
+</section>

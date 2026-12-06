@@ -1,7 +1,7 @@
 ---
 module: query-optimization
 owner_area: backend
-last_verified_against_commit: fc4b86e
+last_verified_against_commit: 27ce23c
 depends_on: [data-layer]
 ---
 
@@ -62,11 +62,10 @@ Anti-pattern (N+1): fetching games, then a `game_status` query per row. Never.
 
 | Table           | Index                                                                                              | Serves                                                                               |
 | --------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `posts`         | `(created_at desc)`                                                                                | home feed order+limit                                                                |
 | `games`         | `(game_status_id)`                                                                                 | status filter (FK column is not auto-indexed in Postgres; needed by search & filter) |
+| `games`         | `(last_played_at desc nulls last, id asc)`                                                         | homepage recent games & `/games` `last_played_desc` sort                             |
 | `ranking_items` | `(user_id, year, category_id, rank)` composite, `(user_id)` FK, `(category_id)` FK, `(game_id)` FK | user rankings, podium queries, embed joins                                           |
-| `stream_logs`   | `(started_at desc)`, `(is_live)` partial                                                           | timeline, live lookup                                                                |
-| join table      | `(stream_log_id)`, `(category_id)`, unique pair                                                    | M:N categories                                                                       |
+| `streams`       | `(started_at desc, id desc) WHERE (ended_at IS NOT NULL)`                                          | homepage recent finished streams (`get_recent_streams`)                              |
 
 Verify a query hits an index: `EXPLAIN ANALYZE` in Supabase SQL editor → expect `Index Scan`, not `Seq Scan`, on
 filtered/sorted columns.
@@ -74,18 +73,18 @@ filtered/sorted columns.
 ## Pagination
 
 ```ts
-// keyset (preferred for deep pages): cursor = last created_at seen
+// keyset (preferred for deep pages): cursor = last started_at seen
 supabase
-  .from("posts")
-  .select("id, title, excerpt, created_at")
-  .lt("created_at", cursor)
-  .order("created_at", { ascending: false })
+  .from("streams")
+  .select("id, started_at, ended_at, vod_id")
+  .lt("started_at", cursor)
+  .order("started_at", { ascending: false })
   .limit(10);
 ```
 
 ## Single-row reads
 
-Use `.maybeSingle()` (0-or-1, no throw) for lookups like `/posts/[id]`; `.single()` only when exactly one is guaranteed.
+Use `.maybeSingle()` (0-or-1, no throw) for lookups like `loadGameById` / `loadStreamById`; `.single()` only when exactly one is guaranteed.
 
 ## Checklist before merging a query
 

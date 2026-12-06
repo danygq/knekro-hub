@@ -1,7 +1,7 @@
 ---
 module: routing-ui
 owner_area: frontend
-last_verified_against_commit: ff72748
+last_verified_against_commit: 27ce23c
 depends_on: [data-layer, auth]
 ---
 
@@ -13,7 +13,7 @@ File-based routing (Astro). All pages wrap `layouts/Layout.astro`.
 
 | Path                          | File                                  | Renders                                                                                                                                                                                                                                                                                                                                         | Data                                                                                                   |
 | ----------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `/`                           | `pages/index.astro`                   | Twitch player + chat embeds, live broadcast status & timer, YouTube slot, posts feed                                                                                                                                                                                                                                                            | `posts`, `streams` (server)                                                                            |
+| `/`                           | `pages/index.astro`                   | Live/offline broadcast status bar in header, conditional Twitch player embed (rendered only when live), sticky capped-width Twitch chat (`Chat en vivo` when live / `Chatea con los Offliners` when offline), 5 most recent finished streams (`HomeRecentStreams`), and 5 most recently played games (`HomeRecentGames`)                        | `loadHomeStreams` (`get_recent_streams` RPC), `loadRecentGames` (`get_recent_games` RPC) (server)      |
 | `/games`                      | `pages/games.astro`                   | Status filter drawer (`GamesFilterMenu`) + name search (`GameSearch`) + games grid                                                                                                                                                                                                                                                              | `game_status` + `games` via `lib/games.ts` (server); search & status filtering via `/api/games/search` |
 | `/games/[id]`                 | `pages/games/[id].astro`              | Game detail page (cover with hover edit popover via `GameCoverEditor`, Steam store link & manager edit popover via `GameSteamButton`, tags with expander, editable name via `GameNameEditor`, editable status via `GameStatusEditor` for owners/managers, voting, stream history via `GameStreamHistory` with stream links & `?t=` VOD moments) | `loadGameById` via `get_game_by_id_v3` RPC (server)                                                    |
 | `/streams`                    | `pages/streams/index.astro`           | Monthly streams calendar (LUN-DOM grid, day boxes, stacked stream indicators) + responsive aside detail drawer (`StreamDetailDrawer` with multi-stream tabs and stacked views)                                                                                                                                                                  | `loadStreamsForCalendar` via `get_streams_by_date_range_v2` RPC (server)                               |
@@ -40,7 +40,7 @@ File-based routing (Astro). All pages wrap `layouts/Layout.astro`.
 | `/api/ranking/podium-preview` | `pages/api/ranking/podium-preview.ts` | `POST` → stateless read-only `RankingPodium` HTML render for guest `localStorage` placements using public `games` metadata                                                                                                                                                                                                                      | `categoryId`, `year`, `items` (`[{ rank, gameId }]`)                                                   |
 | `/sitemap.xml`                | `pages/sitemap.xml.ts`                | `GET` → Dynamic XML sitemap listing home, games catalogue, streams archive, rankings hub & categories, and detail pages with lastmod timestamps                                                                                                                                                                                                 | `games`, `streams`, `ranking_categories` (server)                                                      |
 
-Referenced but **not present**: `/posts/[id]` (linked from home feed). Add when posts detail is built. Unmatched routes and non-existent resource IDs (`/games/[id]`, `/streams/[id]`) rewrite or route to `pages/404.astro`.
+Unmatched routes and non-existent resource IDs (`/games/[id]`, `/streams/[id]`) rewrite or route to `pages/404.astro`.
 
 ## Layout & Page Composition
 
@@ -90,6 +90,15 @@ Renders `GamesLayout.astro` with fetched data and matching initial dropdown labe
 | `UserMenu.astro`    | Avatar + display name (`user_metadata`) + `POST /api/auth/signout`                     |
 | `TwitchLogo.astro`  | Inline SVG mark                                                                        |
 | `Spinner.astro`     | Reusable loading spinner wrapping `@lucide/astro`'s `LoaderCircle` with `animate-spin` |
+
+### Home (`src/components/home/`)
+
+| Component                 | Role                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `HomeRecentStreams.astro` | Lists up to 5 recent finished streams via `HomeStreamCard` with section header link to `/streams`                                                      |
+| `HomeStreamCard.astro`    | Stream summary card linking to `/streams/[id]`, displaying date, broadcast time range, total duration, and up to 4 category/game chips                 |
+| `HomeRecentGames.astro`   | Responsive 5-up grid (`grid-cols-2 sm:grid-cols-3 xl:grid-cols-5`) of recently played games with header link to `/games`                               |
+| `HomeGameCard.astro`      | Compact fluid 2:3 game card linking directly to `/games/[id]`, showing `GameCover`, status pill, personal vote badge (if logged in), and community avg |
 
 ### Games Library (`src/components/games/`)
 

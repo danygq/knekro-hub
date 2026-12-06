@@ -1,7 +1,7 @@
 ---
 module: data-layer
 owner_area: backend
-last_verified_against_commit: 7de67b5
+last_verified_against_commit: 27ce23c
 depends_on: []
 ---
 
@@ -598,8 +598,10 @@ $$;
 ```
 
 - `get_game_by_id_v3`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, status, `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 100 distinct stream broadcasts from `streams` + `twitch_channel_update` (ordered newest first), each containing the exact deduplicated `segments` (`event_timestamp`, `ended_at`, `is_current`) when that game was played during the broadcast. `loadGameById(..., { backfillVods: true })` enriches missing recent `vod_id` values via Helix and computes VOD offset timestamps (`?t=...`) for direct playback links.
-- `get_streams_by_date_range`: Powers the `/streams` calendar view via `loadStreamsForCalendar()` in `src/lib/streams.ts`. Queries all streams within a calendar date range (including month padding days), joins `twitch_channel_update` events via `stream_id = ds.id`, joins cataloged `games` (`twitch_game_id`) and `game_status`, and uses `LAG(category_id)` to deduplicate consecutive title-only or tag-only updates while preserving the original category switch timestamp. Configured as `SECURITY INVOKER` with explicit `search_path = public`.
-- `get_stream_by_id`: Powers the `/streams/[id]` standalone view via `loadStreamById()` in `src/lib/streams.ts`. Fetches an individual broadcast with its complete, deduplicated activity history linked strictly by `tcu.stream_id = ts.id` and game metadata. Configured as `SECURITY INVOKER` with explicit `search_path = public`.
+- `get_streams_by_date_range_v2`: Powers the `/streams` calendar view via `loadStreamsForCalendar()` in `src/lib/streams.ts`. Queries all streams within a calendar date range (including month padding days), joins `twitch_channel_update` events via `stream_id = ds.id`, joins cataloged `games` (`twitch_game_id`) and `game_status`, and uses `LAG(category_id)` to deduplicate consecutive title-only or tag-only updates while preserving the original category switch timestamp. Configured as `SECURITY INVOKER` with explicit `search_path = public`.
+- `get_stream_by_id_v2`: Powers the `/streams/[id]` standalone view via `loadStreamById()` in `src/lib/streams.ts`. Fetches an individual broadcast with its complete, deduplicated activity history linked strictly by `tcu.stream_id = ts.id` and game metadata. Configured as `SECURITY INVOKER` with explicit `search_path = public`.
+- `get_recent_streams(p_limit int default 5)`: Powers the `/` homepage via `loadHomeStreams()` in `src/lib/streams.ts`. Combines the latest active live stream (`ended_at IS NULL`, if any) with the `p_limit` most recent finished streams (`ended_at IS NOT NULL`, accelerated by partial index `idx_streams_finished_started_at` on `(started_at DESC, id DESC) WHERE (ended_at IS NOT NULL)`), joining deduplicated `twitch_channel_update` activities and cataloged `games`/`game_status` metadata in a single round-trip without external Helix calls.
+- `get_recent_games(p_user_id uuid default null, p_limit int default 5)`: Powers the `/` homepage via `loadRecentGames()` in `src/lib/games.ts`. Selects the `p_limit` most recently played games ordered by `last_played_at DESC NULLS LAST, id ASC` (backed by `idx_games_last_played_at`), joined with `game_status` and optional personal `games_user_votes` for `p_user_id`.
 
 ## Clients
 
@@ -626,7 +628,7 @@ Referenced in `src/` (confirmed):
 
 | Table                   | Columns                                                                                                 | Where                                                                                                                                                                |
 | ----------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `streams`               | `id, created_at, started_at, ended_at, twitch_id`                                                       | `pages/index.astro` (select latest) · `pages/api/webhooks/twitch.ts` (insert/update)                                                                                 |
+| `streams`               | `id, created_at, started_at, ended_at, twitch_id, vod_id`                                               | `pages/index.astro` (`loadHomeStreams` via `get_recent_streams`) · `pages/streams/*` · `pages/api/webhooks/twitch.ts`                                                |
 | `twitch_channel_update` | `id, created_at, event_timestamp, category_id, category_name, stream_id`                                | `pages/api/webhooks/twitch.ts` (insert)                                                                                                                              |
 | `game_status`           | `id, name, created_at, games_with_this_status`                                                          | `lib/games.ts` → `pages/games.astro` (order `id`) → `GamesFilterMenu.astro`                                                                                          |
 | `games`                 | `id, created_at, name, game_status_id, cover_url, avg_vote, vote_count, twitch_game_id, last_played_at` | `lib/games.ts` (`fetchGames`, `loadGameById`) · `pages/games.astro` · `api/games/search.astro` · `api/games/vote.astro` · `pages/api/webhooks/twitch.ts` (reconcile) |

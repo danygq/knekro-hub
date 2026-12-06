@@ -1,0 +1,63 @@
+---
+import GameCover from "@/components/games/GameCover.astro";
+import { formatAvg } from "@/lib/games";
+import type { GameDetails } from "@/types";
+
+interface Props {
+  game: GameDetails;
+}
+
+const { game } = Astro.props;
+const userVote = game.user_vote?.[0]?.vote ?? null;
+const avgLabel = game.avg_vote != null ? formatAvg(game.avg_vote) : "−";
+---
+
+<a
+  href={`/games/${game.id}`}
+  class="group flex flex-col border border-(--knk-line) bg-(--knk-surface) hover:border-(--knk-primary)/60 transition-colors overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-(--knk-primary)"
+>
+  <div class="relative aspect-2/3 bg-(--knk-surface-2) knk-grid-bg overflow-hidden">
+    <GameCover coverUrl={game.cover_url} name={game.name} loading="lazy" />
+
+    {game.status?.name && (
+      <span class="absolute top-2 right-2 z-10 knk-notch-sm px-2 py-0.5 text-[11px] font-medium bg-(--knk-bg)/85 text-(--knk-text-muted) border border-(--knk-line) max-w-[calc(100%-1rem)] truncate">
+        {game.status.name}
+      </span>
+    )}
+
+    <div class="absolute bottom-2 left-2 right-2 z-10 flex items-end justify-between gap-1.5 pointer-events-none">
+      {userVote != null && (
+        <span
+          class={`knk-notch-sm px-2 py-0.5 text-[11px] font-semibold border tabular-nums knk-vote-badge knk-vote-${userVote}`}
+          title="Tu voto"
+        >
+          Tú: {userVote}
+        </span>
+      )}
+
+      <span
+        class={`ml-auto knk-notch-sm px-2 py-0.5 text-xs font-semibold border tabular-nums knk-vote-badge ${
+          game.avg_vote != null
+            ? "knk-vote-" + Math.trunc(game.avg_vote)
+            : "knk-vote-muted"
+        }`}
+        title={
+          (game.vote_count ?? 0) > 0
+            ? `Media de la comunidad (${game.vote_count} votos)`
+            : "Sin votos todavía"
+        }
+      >
+        {avgLabel}/10
+      </span>
+    </div>
+  </div>
+
+  <div class="p-3 flex-1 flex items-start">
+    <h3
+      class="font-(--font-display) text-sm font-medium leading-snug line-clamp-2 text-(--knk-text) group-hover:text-(--knk-primary) transition-colors"
+      title={game.name}
+    >
+      {game.name}
+    </h3>
+  </div>
+</a>

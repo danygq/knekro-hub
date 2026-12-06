@@ -1,7 +1,7 @@
 ---
 module: adr-0001
 owner_area: repo-wide
-last_verified_against_commit: 56bdfc6
+last_verified_against_commit: 27ce23c
 depends_on: []
 ---
 
@@ -9,7 +9,7 @@ depends_on: []
 
 **Status:** accepted (inferred from `astro.config.mjs`).
 
-**Context:** Content is dynamic (live Twitch state, per-user session, DB-backed games/posts) and the audience hits one
+**Context:** Content is dynamic (live Twitch state, per-user session, DB-backed games/streams) and the audience hits one
 deploy target.
 
 **Decision:** `output: "server"` with `@astrojs/vercel`. Data + session resolved per request in `.astro` frontmatter /
