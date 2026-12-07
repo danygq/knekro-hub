@@ -1,0 +1,43 @@
+/* /clips page-specific styles. Filter layout & drawer styles live in ../filter-panel.css. */
+@import "../filter-panel.css";
+
+#clips-search {
+  font-family: var(--font-body), sans-serif;
+  caret-color: var(--knk-primary);
+}
+
+#clips-search:focus-visible {
+  outline: 2px solid var(--knk-primary);
+  outline-offset: 2px;
+}
+
+#clips-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#clips-infinite-sentinel {
+  min-height: 4rem;
+}
+
+/* Active state overrides for clip filter controls.
+   !important keeps these on top of Tailwind v4 utility layers, matching filter-panel.css. */
+.knk-clip-chip.active {
+  background: var(--knk-primary) !important;
+  color: var(--knk-primary-text) !important;
+  border-color: var(--knk-primary) !important;
+  font-weight: 600;
+}
+
+.knk-clip-toggle.active {
+  background: var(--knk-primary-bg) !important;
+  color: var(--knk-primary-text) !important;
+  border-color: var(--knk-primary) !important;
+  font-weight: 600;
+}
+
+.knk-clip-game.active {
+  background: var(--knk-primary-bg) !important;
+  color: var(--knk-primary-text) !important;
+  font-weight: 600;
+}

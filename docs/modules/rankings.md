@@ -1,7 +1,7 @@
 ---
 module: rankings
 owner_area: product
-last_verified_against_commit: 54e021e
+last_verified_against_commit: 777eaad
 depends_on: [data-layer, query-optimization, routing-ui]
 ---
 
@@ -22,9 +22,10 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
   - `/ranking/terror` (`terror.astro`): Games with any terror tag (`289, 290`, `scope_tag_mode = any`); shows both status + tag filters scoped to the terror pool.
   - `/ranking/incremental` (`incremental.astro`): Games with incremental tag (`149`); shows both status + tag filters scoped to the incremental pool.
   - `/ranking/ad` (`ad.astro`): Games with "#AD" status (`scope_status_id = 3`); shows tag/genre filters only (`showStatusFilters={false}`).
+  - `/ranking/clips` (`clips.astro`): **Clip of the Year** ranking backed by `public.clips` + `public.ranking_clip_items` (`src/lib/rankingClips.ts`, `src/lib/rankingClipsLocalStorage.ts`), supporting 16:9 drag-and-drop & medal-button podiums, on-demand Twitch clip preview modal, and `owner`/`manager` moderation/import controls (`/api/ranking/clips/curate`).
 - Dual persistence mode based on session authentication (`Astro.locals.user`):
-  - **Authenticated users**: Podiums load from and persist to Supabase (`ranking_items` table with `user_id`) via `POST /api/ranking/podium`.
-  - **Unauthenticated guests**: Podiums load from and persist to browser `localStorage` (`knk_ranking_podiums` via `src/lib/rankingLocalStorage.ts`) keyed by `${year}:${categoryId}`, and render via the stateless read-only `POST /api/ranking/podium-preview` endpoint.
+  - **Authenticated users**: Podiums load from and persist to Supabase (`ranking_items` for games, `ranking_clip_items` for clips, both with `user_id`) via `POST /api/ranking/podium` and `POST /api/ranking/clips/podium`.
+  - **Unauthenticated guests**: Podiums load from and persist to browser `localStorage` (`knk_ranking_podiums` via `src/lib/rankingLocalStorage.ts` and `knk_ranking_clip_podiums` via `src/lib/rankingClipsLocalStorage.ts`) keyed by `${year}:${categoryId}`, and render via the stateless read-only `POST /api/ranking/podium-preview` and `POST /api/ranking/clips/podium-preview` endpoints.
 - Safe redirects for backward compatibility:
   - `/rankings` &rarr; 308 redirect to `/ranking`
 
@@ -36,6 +37,7 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
 | -------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `ranking_categories` | Award categories / tracks                                  | `id, name, slug (UNIQUE), description, cover_url, display_order, created_at`                                   |
 | `ranking_items`      | User-scoped ranked game placement in a category for a year | `id, user_id (FK→auth.users), year, category_id (FK→ranking_categories), game_id (FK→games), rank, created_at` |
+| `ranking_clip_items` | User-scoped ranked clip placement in a category for a year | `id, user_id (FK→auth.users), year, category_id (FK→ranking_categories), clip_id (FK→clips), rank, created_at` |
 
 ### Constraints
 
@@ -50,6 +52,14 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
   - `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`
   - `FOREIGN KEY (category_id) REFERENCES ranking_categories(id) ON DELETE CASCADE`
   - `FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE`
+- `ranking_clip_items`:
+  - `PRIMARY KEY (id)`
+  - `UNIQUE (user_id, year, category_id, clip_id)` — prevents duplicate clips in the same user clip ranking category
+  - `UNIQUE (user_id, year, category_id, rank)` — prevents duplicate podium slot assignment
+  - `CHECK (rank >= 1 AND rank <= 3)`
+  - `FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`
+  - `FOREIGN KEY (category_id) REFERENCES ranking_categories(id) ON DELETE CASCADE`
+  - `FOREIGN KEY (clip_id) REFERENCES clips(id) ON DELETE CASCADE`
 
 ### Indexes
 
@@ -58,13 +68,17 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
 - `idx_ranking_items_category_id` on `ranking_items(category_id)`
 - `idx_ranking_items_game_id` on `ranking_items(game_id)`
 - `idx_ranking_items_user_year_cat_rank` on `ranking_items(user_id, year, category_id, rank)`
+- `idx_ranking_clip_items_user_id` on `ranking_clip_items(user_id)`
+- `idx_ranking_clip_items_category_id` on `ranking_clip_items(category_id)`
+- `idx_ranking_clip_items_clip_id` on `ranking_clip_items(clip_id)`
+- `idx_ranking_clip_items_user_year_cat_rank` on `ranking_clip_items(user_id, year, category_id, rank)`
 
 ### Row Level Security (RLS)
 
 - **`ranking_categories`**:
   - `SELECT`: `public` (`anon` and `authenticated`, `USING (true)`).
   - `INSERT`, `UPDATE`, `DELETE`: Owner-only mutations using `public.is_owner()`.
-- **`ranking_items`**:
+- **`ranking_items` / `ranking_clip_items`**:
   - `SELECT`: `user_id = (select auth.uid()) OR is_owner()`
   - `INSERT`: `user_id = (select auth.uid())`
   - `UPDATE`: `user_id = (select auth.uid())`

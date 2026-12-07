@@ -1,0 +1,260 @@
+---
+import {
+  formatClipDate,
+  formatClipDuration,
+  formatClipViews,
+} from "@/lib/clips";
+import type { ClipItem } from "@/types";
+import {
+  Calendar,
+  ExternalLink,
+  Eye,
+  Gamepad2,
+  Layers,
+  Play,
+  Tv,
+  User,
+} from "@lucide/astro";
+
+interface Props {
+  clip: ClipItem;
+  categoryId: number;
+  year: number;
+  canModerate?: boolean;
+  loading?: "lazy" | "eager";
+}
+
+const {
+  clip,
+  categoryId,
+  year,
+  canModerate = false,
+  loading = "lazy",
+} = Astro.props;
+
+const viewCountLabel = formatClipViews(clip.view_count);
+const durationLabel = formatClipDuration(clip.duration);
+const dateLabel = formatClipDate(clip.clip_created_at);
+
+const modalPayload = JSON.stringify({
+  dbClipId: clip.id,
+  curatedState: clip.curated_state,
+  twitchClipId: clip.twitch_clip_id,
+  title: clip.title,
+  embedUrl: clip.embed_url,
+  url: clip.url,
+  creatorName: clip.creator_name,
+  viewCountLabel,
+  durationLabel,
+  dateLabel,
+  gameId: clip.game_id,
+  gameName: clip.game_name,
+  streamId: clip.stream_id,
+});
+---
+
+<article
+  x-data
+  data-db-clip-id={clip.id}
+  class="knk-ranking-clip-card knk-clip-card group flex flex-col border border-(--knk-line) bg-(--knk-surface) hover:border-(--knk-line-strong) transition-colors"
+>
+  <button
+    type="button"
+    data-clip-trigger
+    data-clip-id={clip.twitch_clip_id}
+    data-clip={modalPayload}
+    @click="$store.clipPlayer?.openFromEl?.($el)"
+    aria-label={`Reproducir clip: ${clip.title}`}
+    class="relative block w-full aspect-video bg-(--knk-surface-2) overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-(--knk-primary)"
+  >
+    <img
+      src={clip.thumbnail_url}
+      alt={clip.title}
+      loading={loading}
+      decoding="async"
+      class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+    />
+
+    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/35 opacity-85 group-hover:opacity-100 transition-opacity"></div>
+
+    <span class="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <span class="knk-notch-sm inline-flex items-center justify-center w-11 h-11 bg-black/70 border border-white/20 text-white group-hover:bg-(--knk-primary) group-hover:border-(--knk-primary) transition-colors">
+        <Play class="size-5 fill-current translate-x-0.5" />
+      </span>
+    </span>
+
+    <div class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2">
+      <div class="flex items-center gap-1.5">
+        {clip.cluster_size > 1 && (
+          <span
+            title={`${clip.cluster_size} personas clipearon este momento`}
+            class="knk-notch-sm inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-black/80 border border-white/15 text-(--knk-text) tabular-nums"
+          >
+            <Layers class="size-3 text-(--knk-primary)" />×{clip.cluster_size}
+          </span>
+        )}
+        <span
+          x-show={`Boolean($store.clipPodium?.getRank?.(${clip.id}))`}
+          x-cloak
+          x-text={`({ 1: '🥇 Oro', 2: '🥈 Plata', 3: '🥉 Bronce' })[$store.clipPodium?.getRank?.(${clip.id})] || ''`}
+          class="knk-notch-sm inline-flex items-center px-2 py-0.5 text-[11px] font-semibold bg-black/85 border border-(--knk-primary)/60 text-white"
+        ></span>
+      </div>
+
+      {clip.curated_state === "approved" && (
+        <span class="knk-notch-sm px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-(--knk-success-bg) border border-(--knk-success-border) text-(--knk-success-text)">
+          Aprobado
+        </span>
+      )}
+      {clip.curated_state === "hidden" && (
+        <span class="knk-notch-sm px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-(--knk-danger-bg) border border-(--knk-danger-border) text-(--knk-danger-text)">
+          Oculto
+        </span>
+      )}
+    </div>
+
+    <div class="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+      <span class="knk-notch-sm inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium bg-black/80 text-white tabular-nums">
+        <Eye class="size-3 text-(--knk-primary)" />
+        {viewCountLabel}
+      </span>
+
+      <span class="knk-notch-sm px-2 py-0.5 text-[11px] font-medium bg-black/80 text-white tabular-nums">
+        {durationLabel}
+      </span>
+    </div>
+  </button>
+
+  <div class="flex-1 flex flex-col justify-between gap-3 p-4">
+    <div class="space-y-2">
+      <h3 class="font-(--font-display) text-sm sm:text-base leading-snug tracking-tight">
+        <button
+          type="button"
+          data-clip={modalPayload}
+          @click="$store.clipPlayer?.openFromEl?.($el)"
+          title={clip.title}
+          class="text-left line-clamp-2 hover:text-(--knk-primary) transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-(--knk-primary)"
+        >
+          {clip.title}
+        </button>
+      </h3>
+
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--knk-text-muted)">
+        <span class="inline-flex items-center gap-1 min-w-0 truncate">
+          <User class="size-3.5 shrink-0 text-(--knk-text-faint)" />
+          <span class="truncate">{clip.creator_name}</span>
+        </span>
+        <span class="inline-flex items-center gap-1 shrink-0">
+          <Calendar class="size-3.5 shrink-0 text-(--knk-text-faint)" />
+          <span>{dateLabel}</span>
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-(--knk-text-muted)">
+        <div class="flex flex-wrap items-center gap-2 min-w-0">
+          {clip.game_id && clip.game_name ? (
+            <a
+              href={`/games/${clip.game_id}`}
+              title={clip.game_name}
+              class="inline-flex items-center gap-1 max-w-40 truncate hover:text-(--knk-primary) transition-colors"
+            >
+              <Gamepad2 class="size-3.5 shrink-0" />
+              <span class="truncate">{clip.game_name}</span>
+            </a>
+          ) : (
+            <span class="text-(--knk-text-faint)">Directo / Varios</span>
+          )}
+
+          {clip.stream_id && (
+            <a
+              href={`/streams/${clip.stream_id}`}
+              class="inline-flex items-center gap-1 hover:text-(--knk-primary) transition-colors"
+              title="Ver ficha del directo"
+            >
+              <Tv class="size-3.5 shrink-0" />
+              <span>Directo</span>
+            </a>
+          )}
+        </div>
+
+        <a
+          href={clip.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1 shrink-0 text-(--knk-text-faint) hover:text-(--knk-twitch) transition-colors"
+          title="Abrir clip en Twitch"
+        >
+          <span>Twitch</span>
+          <ExternalLink class="size-3" />
+        </a>
+      </div>
+    </div>
+
+    <!-- Medal Assignment Actions -->
+    <div class="pt-2.5 border-t border-(--knk-line) space-y-2">
+      <div class="flex items-center gap-1.5">
+        <button
+          type="button"
+          x-show={`!$store.clipPodium?.isRank?.(${clip.id}, 1)`}
+          onclick={`event.stopPropagation(); window.handleClipPodiumDrop(${clip.id}, 1, ${categoryId}, ${year})`}
+          class="flex-1 knk-notch-sm px-2 py-1.5 text-xs font-medium border border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/25 text-amber-300 transition-colors cursor-pointer"
+        >
+          🥇 Oro
+        </button>
+        <button
+          type="button"
+          x-show={`!$store.clipPodium?.isRank?.(${clip.id}, 2)`}
+          onclick={`event.stopPropagation(); window.handleClipPodiumDrop(${clip.id}, 2, ${categoryId}, ${year})`}
+          class="flex-1 knk-notch-sm px-2 py-1.5 text-xs font-medium border border-slate-300/40 bg-slate-300/10 hover:bg-slate-300/25 text-slate-200 transition-colors cursor-pointer"
+        >
+          🥈 Plata
+        </button>
+        <button
+          type="button"
+          x-show={`!$store.clipPodium?.isRank?.(${clip.id}, 3)`}
+          onclick={`event.stopPropagation(); window.handleClipPodiumDrop(${clip.id}, 3, ${categoryId}, ${year})`}
+          class="flex-1 knk-notch-sm px-2 py-1.5 text-xs font-medium border border-amber-700/40 bg-amber-700/15 hover:bg-amber-700/30 text-amber-400 transition-colors cursor-pointer"
+        >
+          🥉 Bronce
+        </button>
+      </div>
+
+      {canModerate && (
+        <div class="pt-2 border-t border-(--knk-line) flex items-center justify-between gap-2 text-[11px]">
+          <span class="text-(--knk-text-faint) uppercase tracking-wide truncate">
+            {clip.curated_state} · {clip.eligibility_status}
+          </span>
+          <div class="flex items-center gap-1 shrink-0">
+            {clip.curated_state !== "approved" && (
+              <button
+                type="button"
+                onclick={`event.stopPropagation(); window.curateClip(${clip.id}, 'approved')`}
+                class="knk-notch-sm px-2 py-0.5 border border-(--knk-success-border) bg-(--knk-success-bg) text-(--knk-success-text) hover:brightness-110 cursor-pointer"
+              >
+                Aprobar
+              </button>
+            )}
+            {clip.curated_state !== "hidden" && (
+              <button
+                type="button"
+                onclick={`event.stopPropagation(); window.curateClip(${clip.id}, 'hidden')`}
+                class="knk-notch-sm px-2 py-0.5 border border-(--knk-danger-border) bg-(--knk-danger-bg) text-(--knk-danger-text) hover:brightness-110 cursor-pointer"
+              >
+                Ocultar
+              </button>
+            )}
+            {clip.curated_state !== "auto" && (
+              <button
+                type="button"
+                onclick={`event.stopPropagation(); window.curateClip(${clip.id}, 'auto')`}
+                class="knk-notch-sm px-2 py-0.5 border border-(--knk-line) bg-(--knk-surface-2) text-(--knk-text-muted) hover:text-white cursor-pointer"
+              >
+                Auto
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  </div>
+</article>

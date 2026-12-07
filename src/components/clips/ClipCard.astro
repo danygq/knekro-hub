@@ -1,0 +1,183 @@
+---
+import {
+  formatClipDate,
+  formatClipDuration,
+  formatClipViews,
+} from "@/lib/clips";
+import type { ClipItem } from "@/types";
+import {
+  Calendar,
+  ExternalLink,
+  Eye,
+  Gamepad2,
+  Layers,
+  Play,
+  Trophy,
+  Tv,
+  User,
+} from "@lucide/astro";
+
+interface Props {
+  clip: ClipItem;
+  loading?: "lazy" | "eager";
+}
+
+const { clip, loading = "lazy" } = Astro.props;
+
+const viewCountLabel = formatClipViews(clip.view_count);
+const durationLabel = formatClipDuration(clip.duration);
+const dateLabel = formatClipDate(clip.clip_created_at);
+const isRankingCandidate =
+  clip.curated_state === "approved" ||
+  (clip.curated_state === "auto" &&
+    clip.eligibility_status === "eligible" &&
+    clip.duplicate_of_id === null);
+
+const modalPayload = JSON.stringify({
+  twitchClipId: clip.twitch_clip_id,
+  title: clip.title,
+  embedUrl: clip.embed_url,
+  url: clip.url,
+  creatorName: clip.creator_name,
+  viewCountLabel,
+  durationLabel,
+  dateLabel,
+  gameId: clip.game_id,
+  gameName: clip.game_name,
+  streamId: clip.stream_id,
+});
+---
+
+<article
+  x-data
+  class="knk-clip-card group flex flex-col border border-(--knk-line) bg-(--knk-surface) hover:border-(--knk-line-strong) transition-colors"
+>
+  <button
+    type="button"
+    data-clip-trigger
+    data-clip-id={clip.twitch_clip_id}
+    data-clip={modalPayload}
+    @click="$store.clipPlayer?.openFromEl?.($el)"
+    aria-label={`Reproducir clip: ${clip.title}`}
+    class="relative block w-full aspect-video bg-(--knk-surface-2) overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-(--knk-primary)"
+  >
+    <img
+      src={clip.thumbnail_url}
+      alt={clip.title}
+      loading={loading}
+      decoding="async"
+      class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+    />
+
+    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/35 opacity-85 group-hover:opacity-100 transition-opacity"></div>
+
+    {/* Center play indicator */}
+    <span class="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <span class="knk-notch-sm inline-flex items-center justify-center w-11 h-11 bg-black/70 border border-white/20 text-white group-hover:bg-(--knk-primary) group-hover:border-(--knk-primary) transition-colors">
+        <Play class="size-5 fill-current translate-x-0.5" />
+      </span>
+    </span>
+
+    {/* Top badges */}
+    <div class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-2">
+      <div>
+        {clip.cluster_size > 1 && (
+          <span
+            title={`${clip.cluster_size} personas clipearon este momento`}
+            class="knk-notch-sm inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-black/80 border border-white/15 text-(--knk-text) tabular-nums"
+          >
+            <Layers class="size-3 text-(--knk-primary)" />×{clip.cluster_size}
+          </span>
+        )}
+      </div>
+
+      {isRankingCandidate && (
+        <span
+          title="Candidato elegible para el ranking del año"
+          class="knk-notch-sm inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold bg-(--knk-secondary-bg)/90 border border-(--knk-secondary)/60 text-(--knk-secondary)"
+        >
+          <Trophy class="size-3" />
+          <span class="hidden sm:inline">Top</span>
+        </span>
+      )}
+    </div>
+
+    {/* Bottom badges */}
+    <div class="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+      <span class="knk-notch-sm inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium bg-black/80 text-white tabular-nums">
+        <Eye class="size-3 text-(--knk-primary)" />
+        {viewCountLabel}
+      </span>
+
+      <span class="knk-notch-sm px-2 py-0.5 text-[11px] font-medium bg-black/80 text-white tabular-nums">
+        {durationLabel}
+      </span>
+    </div>
+  </button>
+
+  <div class="flex-1 flex flex-col justify-between gap-3 p-4">
+    <div class="space-y-2">
+      <h3 class="font-(--font-display) text-sm sm:text-base leading-snug tracking-tight">
+        <button
+          type="button"
+          data-clip={modalPayload}
+          @click="$store.clipPlayer?.openFromEl?.($el)"
+          title={clip.title}
+          class="text-left line-clamp-2 hover:text-(--knk-primary) transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-(--knk-primary)"
+        >
+          {clip.title}
+        </button>
+      </h3>
+
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-(--knk-text-muted)">
+        <span class="inline-flex items-center gap-1 min-w-0 truncate">
+          <User class="size-3.5 shrink-0 text-(--knk-text-faint)" />
+          <span class="truncate">{clip.creator_name}</span>
+        </span>
+        <span class="inline-flex items-center gap-1 shrink-0">
+          <Calendar class="size-3.5 shrink-0 text-(--knk-text-faint)" />
+          <span>{dateLabel}</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="pt-2.5 border-t border-(--knk-line) flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        {clip.game_id && clip.game_name ? (
+          <a
+            href={`/games/${clip.game_id}`}
+            title={clip.game_name}
+            class="inline-flex items-center gap-1.5 max-w-44 truncate text-(--knk-text-muted) hover:text-(--knk-primary) transition-colors"
+          >
+            <Gamepad2 class="size-3.5 shrink-0" />
+            <span class="truncate">{clip.game_name}</span>
+          </a>
+        ) : (
+          <span class="text-(--knk-text-faint)">Directo / Varios</span>
+        )}
+
+        {clip.stream_id && (
+          <a
+            href={`/streams/${clip.stream_id}`}
+            class="inline-flex items-center gap-1 text-(--knk-text-muted) hover:text-(--knk-primary) transition-colors"
+            title="Ver ficha del directo"
+          >
+            <Tv class="size-3.5 shrink-0" />
+            <span>Directo</span>
+          </a>
+        )}
+      </div>
+
+      <a
+        href={clip.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-1 shrink-0 text-(--knk-text-faint) hover:text-(--knk-twitch) transition-colors"
+        title="Abrir clip en Twitch"
+      >
+        <span>Twitch</span>
+        <ExternalLink class="size-3" />
+      </a>
+    </div>
+  </div>
+</article>

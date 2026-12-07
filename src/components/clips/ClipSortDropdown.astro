@@ -1,0 +1,122 @@
+---
+import type { ClipSortOption } from "@/types";
+import { ArrowUpDown, Check, ChevronDown, Info } from "@lucide/astro";
+
+interface Props {
+  initialSort?: ClipSortOption;
+  storeName?: string;
+}
+
+const { initialSort = "views_desc", storeName = "clipsFilters" } = Astro.props;
+const storeExpr = `$store.${storeName}`;
+
+const sortOptions: {
+  id: ClipSortOption;
+  label: string;
+  description?: string;
+}[] = [
+  { id: "views_desc", label: "Más vistos" },
+  { id: "recent_desc", label: "Más recientes" },
+  { id: "recent_asc", label: "Más antiguos" },
+  {
+    id: "cluster_desc",
+    label: "Más clipeados",
+    description:
+      "Momentos en los que más personas hicieron clip del mismo instante (±45s) durante un directo.",
+  },
+  { id: "duration_desc", label: "Más largos" },
+  { id: "duration_asc", label: "Más cortos" },
+];
+
+const sortLabels: Record<string, string> = Object.fromEntries(
+  sortOptions.map((o) => [o.id, o.label]),
+);
+---
+
+<div
+  class="relative inline-block text-left"
+  x-data="{ open: false }"
+  @click.outside="open = false"
+  @keydown.escape.window="open = false"
+>
+  <button
+    type="button"
+    id="clip-sort-button"
+    @click="open = !open"
+    aria-haspopup="listbox"
+    :aria-expanded="open.toString()"
+    class="knk-notch inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium shrink-0 bg-(--knk-surface) text-(--knk-text) border border-(--knk-line) hover:text-(--knk-primary) hover:border-(--knk-line-strong) transition-colors cursor-pointer"
+    :class="{ 'border-(--knk-line-strong) text-(--knk-primary)': open }"
+  >
+    <ArrowUpDown class="size-3.5 text-(--knk-text-muted) shrink-0" />
+
+    <span
+      class="truncate max-w-32.5 sm:max-w-45"
+      x-text={`(${JSON.stringify(sortLabels)})[${storeExpr}?.sort] || 'Más vistos'`}
+    >
+      {sortLabels[initialSort] ?? "Más vistos"}
+    </span>
+
+    <ChevronDown
+      class="size-3 text-(--knk-text-muted) transition-transform duration-150 shrink-0"
+      :class="{ 'rotate-180': open }"
+    />
+  </button>
+
+  <div
+    x-show="open"
+    x-cloak
+    x-transition:enter="transition ease-out duration-150"
+    x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+    x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+    x-transition:leave="transition ease-in duration-100"
+    x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+    x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+    role="listbox"
+    aria-label="Opciones de ordenación de clips"
+    class="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 z-50 min-w-56 max-w-68 border border-(--knk-line) bg-(--knk-surface) shadow-xl knk-notch p-1.5 flex flex-col gap-0.5"
+  >
+    {sortOptions.map((opt) => (
+      <div
+        role="option"
+        :aria-selected={`${storeExpr}?.sort === '${opt.id}'`}
+        class="w-full px-3 py-2 text-xs sm:text-sm knk-notch-sm flex items-center justify-between gap-2 transition-colors hover:bg-(--knk-surface-2)"
+        :class={`${storeExpr}?.sort === '${opt.id}' ? 'bg-(--knk-surface-2) text-(--knk-primary) font-semibold' : 'text-(--knk-text)'`}
+      >
+        <button
+          type="button"
+          @click={`${storeExpr}?.setSort?.('${opt.id}'); open = false;`}
+          class="flex-1 min-w-0 text-left truncate hover:text-(--knk-primary) transition-colors cursor-pointer"
+        >
+          {opt.label}
+        </button>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          {opt.description && (
+            <span
+              tabindex="0"
+              role="note"
+              aria-label={opt.description}
+              title={opt.description}
+              @click.stop
+              class="group/info relative inline-flex items-center justify-center w-5 h-5 text-(--knk-text-faint) hover:text-(--knk-primary) focus-visible:text-(--knk-primary) transition-colors cursor-help focus:outline-none"
+            >
+              <Info class="size-3.5 shrink-0" />
+              <span
+                role="tooltip"
+                class="pointer-events-none opacity-0 group-hover/info:opacity-100 group-focus-within/info:opacity-100 transition-opacity duration-150 absolute right-0 bottom-full mb-2 z-60 w-56 p-2.5 text-[11px] font-normal leading-snug text-(--knk-text) bg-(--knk-bg) border border-(--knk-line-strong) knk-notch-sm shadow-xl"
+              >
+                {opt.description}
+              </span>
+            </span>
+          )}
+
+          <Check
+            x-show={`${storeExpr}?.sort === '${opt.id}'`}
+            class="size-3.5 shrink-0 text-(--knk-primary)"
+          />
+        </div>
+      </div>
+    ))}
+  </div>
+</div>

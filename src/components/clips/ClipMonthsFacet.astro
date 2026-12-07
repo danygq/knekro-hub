@@ -1,0 +1,51 @@
+---
+import { SPANISH_MONTH_NAMES } from "@/lib/clips";
+import type { ClipFilterMonthOption } from "@/types";
+
+interface Props {
+  months: ClipFilterMonthOption[];
+  activeMonth?: number | null;
+  storeName?: string;
+  oob?: boolean;
+}
+
+const {
+  months,
+  activeMonth = null,
+  storeName = "clipsFilters",
+  oob = false,
+} = Astro.props;
+
+const storeExpr = `$store.${storeName}`;
+---
+
+<div
+  id="clips-months-facet"
+  hx-swap-oob={oob ? "outerHTML" : undefined}
+  class="grid grid-cols-2 gap-1.5"
+>
+  {months.length === 0 ? (
+    <p class="col-span-2 py-2 text-xs text-(--knk-text-faint)">
+      Sin clips en este periodo.
+    </p>
+  ) : (
+    months.map((m) => (
+      <button
+        type="button"
+        @click={`${storeExpr}?.toggleMonth?.(${m.month})`}
+        aria-pressed={activeMonth === m.month ? "true" : "false"}
+        :aria-pressed={`${storeExpr}?.month === ${m.month} ? 'true' : 'false'`}
+        class:list={[
+          "knk-clip-chip knk-notch-sm flex items-center justify-between gap-1 px-2 py-1.5 text-xs bg-(--knk-surface-2) border border-(--knk-line) text-(--knk-text-muted) hover:text-(--knk-text) hover:border-(--knk-line-strong) transition-colors cursor-pointer",
+          activeMonth === m.month && "active",
+        ]}
+        :class={`{ 'active': ${storeExpr}?.month === ${m.month} }`}
+      >
+        <span class="truncate">
+          {SPANISH_MONTH_NAMES[m.month] ?? `Mes ${m.month}`}
+        </span>
+        <span class="text-[11px] opacity-75 tabular-nums">{m.clip_count}</span>
+      </button>
+    ))
+  )}
+</div>

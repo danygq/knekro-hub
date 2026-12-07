@@ -314,3 +314,228 @@ export async function findHelixVodIdForStream(
   const match = videos.find((v) => v.stream_id === twitchStreamId);
   return match?.id ?? null;
 }
+
+export interface HelixClipItem {
+  id: string;
+  url: string;
+  embed_url: string;
+  broadcaster_id: string;
+  broadcaster_name: string;
+  creator_id: string;
+  creator_name: string;
+  video_id: string;
+  game_id: string;
+  language: string;
+  title: string;
+  view_count: number;
+  created_at: string;
+  thumbnail_url: string;
+  duration: number;
+  vod_offset: number | null;
+  is_featured: boolean;
+}
+
+export interface HelixClipsResponse {
+  data: HelixClipItem[];
+  pagination?: {
+    cursor?: string;
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function resolveTwitchClientId(clientId?: string): string {
+  const resolvedClientId =
+    clientId ||
+    import.meta?.env?.TWITCH_CLIENT_ID ||
+    process.env.TWITCH_CLIENT_ID;
+
+  if (!resolvedClientId) {
+    throw new Error("Missing TWITCH_CLIENT_ID environment variable");
+  }
+
+  return resolvedClientId;
+}
+
+async function fetchHelixWithRetry(
+  url: string,
+  headers: Record<string, string>,
+): Promise<Response> {
+  const res = await fetch(url, { headers });
+  if (res.status !== 429) {
+    return res;
+  }
+
+  const resetRaw = res.headers.get("Ratelimit-Reset");
+  const resetEpochSec = resetRaw ? Number(resetRaw) : NaN;
+  const waitMs = Number.isFinite(resetEpochSec)
+    ? Math.min(5000, Math.max(250, resetEpochSec * 1000 - Date.now() + 100))
+    : 1500;
+
+  await sleep(waitMs);
+  return fetch(url, { headers });
+}
+
+/**
+ * Fetches Twitch clips for a broadcaster across an optional RFC3339 time window.
+ * Continues pagination while a cursor is returned (Twitch frequently returns fewer
+ * than `first` items per page even when more pages exist) and deduplicates by clip ID.
+ */
+export async function getHelixClips(
+  broadcasterId: string,
+  options?: {
+    startedAt?: string;
+    endedAt?: string;
+    isFeatured?: boolean;
+    first?: number;
+    maxPages?: number;
+    delayMs?: number;
+    token?: string;
+    clientId?: string;
+  },
+): Promise<{
+  clips: HelixClipItem[];
+  pagesFetched: number;
+  hitPageLimit: boolean;
+}> {
+  const resolvedClientId = resolveTwitchClientId(options?.clientId);
+  const accessToken =
+    options?.token || (await getTwitchAppAccessToken(resolvedClientId));
+
+  const first = Math.min(100, Math.max(1, options?.first ?? 100));
+  const maxPages = Math.max(1, options?.maxPages ?? 10);
+  const delayMs = Math.max(0, options?.delayMs ?? 100);
+
+  const seen = new Map<string, HelixClipItem>();
+  let cursor: string | undefined;
+  let pagesFetched = 0;
+  let hitPageLimit = false;
+
+  for (let page = 0; page < maxPages; page++) {
+    const url = new URL("https://api.twitch.tv/helix/clips");
+    url.searchParams.set("broadcaster_id", broadcasterId);
+    url.searchParams.set("first", String(first));
+    if (options?.startedAt) {
+      url.searchParams.set("started_at", options.startedAt);
+    }
+    if (options?.endedAt) {
+      url.searchParams.set("ended_at", options.endedAt);
+    }
+    if (typeof options?.isFeatured === "boolean") {
+      url.searchParams.set("is_featured", String(options.isFeatured));
+    }
+    if (cursor) {
+      url.searchParams.set("after", cursor);
+    }
+
+    const res = await fetchHelixWithRetry(url.toString(), {
+      "Client-Id": resolvedClientId,
+      Authorization: `Bearer ${accessToken}`,
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Failed to fetch Helix clips: ${res.status} ${text}`);
+    }
+
+    const json = (await res.json()) as HelixClipsResponse;
+    pagesFetched++;
+
+    const rows = Array.isArray(json.data) ? json.data : [];
+    if (rows.length === 0) {
+      cursor = undefined;
+      break;
+    }
+
+    let addedThisPage = 0;
+    for (const clip of rows) {
+      const existing = seen.get(clip.id);
+      if (!existing) {
+        seen.set(clip.id, clip);
+        addedThisPage++;
+      } else if (clip.view_count > existing.view_count) {
+        seen.set(clip.id, clip);
+      }
+    }
+
+    const nextCursor = json.pagination?.cursor;
+    if (!nextCursor || addedThisPage === 0) {
+      cursor = undefined;
+      break;
+    }
+
+    cursor = nextCursor;
+    if (page + 1 >= maxPages) {
+      hitPageLimit = true;
+      break;
+    }
+
+    if (delayMs > 0) {
+      await sleep(delayMs);
+    }
+  }
+
+  return {
+    clips: Array.from(seen.values()),
+    pagesFetched,
+    hitPageLimit,
+  };
+}
+
+/**
+ * Fetches Twitch clips by exact clip IDs in batches of up to 100 (Twitch Helix limit).
+ */
+export async function getHelixClipsByIds(
+  ids: string[],
+  options?: {
+    delayMs?: number;
+    token?: string;
+    clientId?: string;
+  },
+): Promise<HelixClipItem[]> {
+  const uniqueIds = Array.from(
+    new Set(ids.map((id) => id.trim()).filter(Boolean)),
+  );
+  if (uniqueIds.length === 0) {
+    return [];
+  }
+
+  const resolvedClientId = resolveTwitchClientId(options?.clientId);
+  const accessToken =
+    options?.token || (await getTwitchAppAccessToken(resolvedClientId));
+  const delayMs = Math.max(0, options?.delayMs ?? 100);
+
+  const results: HelixClipItem[] = [];
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const batch = uniqueIds.slice(i, i + 100);
+    const url = new URL("https://api.twitch.tv/helix/clips");
+    for (const id of batch) {
+      url.searchParams.append("id", id);
+    }
+
+    const res = await fetchHelixWithRetry(url.toString(), {
+      "Client-Id": resolvedClientId,
+      Authorization: `Bearer ${accessToken}`,
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(
+        `Failed to fetch Helix clips by IDs: ${res.status} ${text}`,
+      );
+    }
+
+    const json = (await res.json()) as HelixClipsResponse;
+    if (Array.isArray(json.data)) {
+      results.push(...json.data);
+    }
+
+    if (i + 100 < uniqueIds.length && delayMs > 0) {
+      await sleep(delayMs);
+    }
+  }
+
+  return results;
+}

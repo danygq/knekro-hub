@@ -1,0 +1,149 @@
+---
+import ClipsLayout from "@/components/clips/ClipsLayout.astro";
+import Layout from "@/layouts/Layout.astro";
+import {
+  fetchClips,
+  isValidClipSortOption,
+  loadClipFilterOptions,
+} from "@/lib/clips";
+import { parseIdList } from "@/lib/games";
+import "@/styles/pages/clips.css";
+
+const dbClient = Astro.locals.supabase;
+const user = Astro.locals.user;
+
+const q = (Astro.url.searchParams.get("q") ?? "").trim();
+
+const yearParam = Astro.url.searchParams.get("year");
+const parsedYear = yearParam !== null ? Number(yearParam) : 2026;
+const initialYear =
+  yearParam === ""
+    ? null
+    : Number.isInteger(parsedYear) && parsedYear >= 2016 && parsedYear <= 2100
+      ? parsedYear
+      : 2026;
+
+const monthParam = (Astro.url.searchParams.get("month") ?? "").trim();
+const parsedMonth = monthParam ? Number(monthParam) : NaN;
+const initialMonth =
+  Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+    ? parsedMonth
+    : null;
+
+const initialGameIds = parseIdList(Astro.url.searchParams.get("games"));
+const initialHideDuplicates = Astro.url.searchParams.get("hide_dup") !== "0";
+const initialRankingOnly = Astro.url.searchParams.get("ranking_only") === "1";
+
+const rawSort = Astro.url.searchParams.get("sort");
+const initialSort = isValidClipSortOption(rawSort) ? rawSort : "views_desc";
+
+const [filterOptions, { clips, total: totalClips }] = await Promise.all([
+  loadClipFilterOptions(dbClient, {
+    year: initialYear,
+    rankingOnly: initialRankingOnly,
+    hideDuplicates: initialHideDuplicates,
+  }),
+  fetchClips(dbClient, {
+    query: q,
+    year: initialYear,
+    month: initialMonth,
+    gameIds: initialGameIds,
+    hideDuplicates: initialHideDuplicates,
+    rankingOnly: initialRankingOnly,
+    sort: initialSort,
+    limit: 24,
+  }),
+]);
+---
+
+<Layout
+  user={user}
+  title="Clips del Canal"
+  description="Explora los mejores clips de Knekro en Twitch filtrados por juego, mes, visitas y candidatos al ranking anual."
+>
+  <div class="mb-8 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+    <div class="min-w-0">
+      <p class="knk-eyebrow mb-2">Archivo del canal</p>
+      <h1 class="font-(--font-display) text-3xl sm:text-4xl tracking-tight text-balance">
+        Clips
+      </h1>
+      <p class="mt-2 text-sm text-(--knk-text-muted) max-w-xl leading-relaxed">
+        Momentazos de los directos filtrados por juego, mes y visitas, sin
+        duplicados repetidos del mismo instante.
+      </p>
+    </div>
+  </div>
+
+  <ClipsLayout
+    clips={clips}
+    totalClips={totalClips}
+    filterOptions={filterOptions}
+    initialYear={initialYear}
+    initialMonth={initialMonth}
+    initialGameIds={initialGameIds}
+    initialQuery={q}
+    initialSort={initialSort}
+    initialHideDuplicates={initialHideDuplicates}
+    initialRankingOnly={initialRankingOnly}
+  />
+</Layout>
+
+<script>
+  import htmx from "htmx.org";
+  import Alpine from "alpinejs";
+  import { isValidClipSortOption } from "@/lib/clips";
+  import {
+    registerClipPlayerStore,
+    registerClipsFiltersStore,
+  } from "@/lib/clips-filters-store";
+
+  (window as any).Alpine = Alpine;
+  (window as any).htmx = htmx;
+
+  const layoutEl =
+    typeof document !== "undefined"
+      ? document.getElementById("clips-layout")
+      : null;
+
+  const rawYear = layoutEl?.dataset?.initialYear ?? "2026";
+  const parsedYear = rawYear ? Number(rawYear) : NaN;
+  const initialYear =
+    Number.isInteger(parsedYear) && parsedYear >= 2016 ? parsedYear : null;
+
+  const rawMonth = layoutEl?.dataset?.initialMonth ?? "";
+  const parsedMonth = rawMonth ? Number(rawMonth) : NaN;
+  const initialMonth =
+    Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+      ? parsedMonth
+      : null;
+
+  const rawGames = layoutEl?.dataset?.initialGames ?? "";
+  const initialGameIds = rawGames
+    ? rawGames
+        .split(",")
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0)
+    : [];
+
+  const initialQuery = layoutEl?.dataset?.initialQuery ?? "";
+  const rawSort = layoutEl?.dataset?.initialSort;
+  const initialSort = isValidClipSortOption(rawSort) ? rawSort : "views_desc";
+  const initialHideDuplicates = layoutEl?.dataset?.initialHideDup !== "0";
+  const initialRankingOnly = layoutEl?.dataset?.initialRankingOnly === "1";
+
+  registerClipsFiltersStore(Alpine, {
+    storeName: "clipsFilters",
+    changeEvent: "clips-filter-changed",
+    defaultOpenDesktop: true,
+    initialYear,
+    initialMonth,
+    initialGameIds,
+    initialQuery,
+    initialSort,
+    initialHideDuplicates,
+    initialRankingOnly,
+    limit: 24,
+  });
+
+  registerClipPlayerStore(Alpine, "clipPlayer");
+</script>

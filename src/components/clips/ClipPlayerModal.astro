@@ -1,0 +1,388 @@
+---
+import Spinner from "@/components/Spinner.astro";
+import {
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Eye,
+  Gamepad2,
+  Maximize2,
+  Minimize2,
+  Tv,
+  User,
+  X,
+} from "@lucide/astro";
+
+interface Props {
+  rankingCategoryId?: number;
+  rankingYear?: number;
+  canModerate?: boolean;
+}
+
+const {
+  rankingCategoryId,
+  rankingYear = 2026,
+  canModerate = false,
+} = Astro.props;
+---
+
+<div
+  id="clip-player-modal"
+  x-data
+  x-show="$store.clipPlayer?.open"
+  x-cloak
+  @keydown.escape.window="!$store.clipPlayer?.isFullscreen && $store.clipPlayer?.close?.()"
+  @keydown.arrow-left.window="$store.clipPlayer?.open && $store.clipPlayer?.prev?.()"
+  @keydown.arrow-right.window="$store.clipPlayer?.open && $store.clipPlayer?.next?.()"
+  @click.self="$store.clipPlayer?.close?.()"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="clip-modal-title"
+  class="fixed inset-0 z-80 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-xs"
+>
+  <template x-if="$store.clipPlayer?.open && $store.clipPlayer?.clip">
+    <div
+      @click.self="$store.clipPlayer?.close?.()"
+      :class="$store.clipPlayer.isFullscreen ? 'w-full h-full' : 'relative flex items-center justify-center gap-3 w-full max-w-5xl'"
+    >
+      <!-- Desktop Previous Button (normal modal mode) -->
+      <div
+        x-show="!$store.clipPlayer.isFullscreen"
+        @click.stop
+        class="hidden md:flex shrink-0"
+      >
+        <button
+          type="button"
+          @click.stop="$store.clipPlayer.prev()"
+          :disabled="!$store.clipPlayer.hasPrev"
+          aria-label="Clip anterior"
+          title="Clip anterior (←)"
+          class="inline-flex items-center justify-center w-11 h-11 knk-notch-sm bg-(--knk-surface) border border-(--knk-line-strong) text-(--knk-text) enabled:hover:text-(--knk-primary) enabled:hover:border-(--knk-primary) disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+        >
+          <ChevronLeft class="size-6" />
+        </button>
+      </div>
+
+      <!-- Modal / Fullscreen Shell -->
+      <div
+        id="clip-player-shell"
+        @mousemove="$store.clipPlayer.revealControls()"
+        :class="$store.clipPlayer.isFullscreen ? 'w-screen h-screen max-w-none border-0 bg-black flex flex-col relative' : 'w-full max-w-4xl border border-(--knk-line-strong) bg-(--knk-surface) shadow-2xl overflow-hidden'"
+      >
+        <!-- Header (static in modal, auto-hiding top overlay in fullscreen) -->
+        <div
+          @mouseenter="$store.clipPlayer.isFullscreen && $store.clipPlayer.keepControlsVisible()"
+          @mouseleave="$store.clipPlayer.isFullscreen && $store.clipPlayer.revealControls()"
+          :class="$store.clipPlayer.isFullscreen
+            ? ($store.clipPlayer.controlsVisible
+              ? 'absolute top-0 inset-x-0 z-30 flex items-center justify-between gap-3 px-4 py-3 bg-gradient-to-b from-black/85 via-black/50 to-transparent transition-opacity duration-200 opacity-100'
+              : 'absolute top-0 inset-x-0 z-30 flex items-center justify-between gap-3 px-4 py-3 bg-gradient-to-b from-black/85 via-black/50 to-transparent transition-opacity duration-200 opacity-0 pointer-events-none')
+            : 'flex items-center justify-between gap-3 px-4 py-3 border-b border-(--knk-line) bg-(--knk-surface-2)'"
+        >
+          <h2
+            id="clip-modal-title"
+            class="min-w-0 font-(--font-display) text-base sm:text-lg tracking-tight text-(--knk-text) line-clamp-2"
+            x-text="$store.clipPlayer.clip.title"
+          ></h2>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <!-- Mobile Prev/Next Controls -->
+            <button
+              type="button"
+              @click.stop="$store.clipPlayer.prev()"
+              :disabled="!$store.clipPlayer.hasPrev"
+              aria-label="Clip anterior"
+              class="md:hidden knk-notch-sm inline-flex items-center justify-center w-8 h-8 text-(--knk-text-muted) enabled:hover:text-(--knk-primary) enabled:hover:bg-(--knk-surface) disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              <ChevronLeft class="size-4" />
+            </button>
+            <button
+              type="button"
+              @click.stop="$store.clipPlayer.next()"
+              :disabled="!$store.clipPlayer.hasNext || $store.clipPlayer.loadingMore"
+              aria-label="Clip siguiente"
+              class="md:hidden knk-notch-sm inline-flex items-center justify-center w-8 h-8 text-(--knk-text-muted) enabled:hover:text-(--knk-primary) enabled:hover:bg-(--knk-surface) disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              <span
+                x-show="$store.clipPlayer.loadingMore"
+                x-cloak
+                class="inline-flex"
+              >
+                <Spinner class="w-4 h-4 text-(--knk-primary)" />
+              </span>
+              <ChevronRight
+                x-show="!$store.clipPlayer.loadingMore"
+                class="size-4"
+              />
+            </button>
+
+            <!-- Fullscreen Toggle -->
+            <button
+              type="button"
+              @click.stop="$store.clipPlayer.toggleFullscreen($el.closest('#clip-player-shell'))"
+              :aria-label="$store.clipPlayer.isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
+              :title="$store.clipPlayer.isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'"
+              class="knk-notch-sm inline-flex items-center justify-center w-8 h-8 text-(--knk-text-muted) hover:text-(--knk-primary) hover:bg-(--knk-surface) transition-colors cursor-pointer"
+            >
+              <Maximize2
+                x-show="!$store.clipPlayer.isFullscreen"
+                class="size-4"
+              />
+              <Minimize2
+                x-show="$store.clipPlayer.isFullscreen"
+                x-cloak
+                class="size-4"
+              />
+            </button>
+
+            <!-- Close Modal -->
+            <button
+              type="button"
+              @click="$store.clipPlayer.close()"
+              aria-label="Cerrar reproductor"
+              class="knk-notch-sm inline-flex items-center justify-center w-8 h-8 text-(--knk-text-muted) hover:text-(--knk-text) hover:bg-(--knk-surface) transition-colors cursor-pointer"
+            >
+              <X class="size-4" />
+            </button>
+          </div>
+        </div>
+
+        <!-- On-demand Twitch Clip iframe + Fullscreen Edge Controls -->
+        <div :class="$store.clipPlayer.isFullscreen ? 'relative flex-1 min-h-0 w-full bg-black' : 'relative aspect-video w-full bg-black'">
+          <iframe
+            :src="$store.clipPlayer.iframeSrc"
+            :title="$store.clipPlayer.clip.title"
+            allowfullscreen
+            allow="autoplay; fullscreen"
+            class="w-full h-full border-0"
+          ></iframe>
+
+          <!-- Fullscreen Left Mouse-Reveal Zone (leaves center & bottom player bar unobstructed) -->
+          <div
+            x-show="$store.clipPlayer.isFullscreen"
+            x-cloak
+            @mousemove="$store.clipPlayer.revealControls()"
+            @mouseenter="$store.clipPlayer.revealControls()"
+            class="absolute left-0 top-14 bottom-16 w-20 sm:w-28 z-20 flex items-center justify-start pl-3 sm:pl-5 pointer-events-auto"
+          >
+            <button
+              type="button"
+              x-show="$store.clipPlayer.hasPrev"
+              :disabled="!$store.clipPlayer.hasPrev"
+              @click.stop="$store.clipPlayer.prev()"
+              @mouseenter="$store.clipPlayer.keepControlsVisible()"
+              @mouseleave="$store.clipPlayer.revealControls()"
+              aria-label="Clip anterior"
+              title="Clip anterior (←)"
+              :class="$store.clipPlayer.controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'"
+              class="knk-notch-sm inline-flex items-center justify-center w-12 h-12 bg-black/75 border border-white/20 text-white enabled:hover:text-(--knk-primary) enabled:hover:border-(--knk-primary) disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-200 cursor-pointer shadow-lg"
+            >
+              <ChevronLeft class="size-6" />
+            </button>
+          </div>
+
+          <!-- Fullscreen Right Mouse-Reveal Zone (leaves center & bottom player bar unobstructed) -->
+          <div
+            x-show="$store.clipPlayer.isFullscreen"
+            x-cloak
+            @mousemove="$store.clipPlayer.revealControls()"
+            @mouseenter="$store.clipPlayer.revealControls()"
+            class="absolute right-0 top-14 bottom-16 w-20 sm:w-28 z-20 flex items-center justify-end pr-3 sm:pr-5 pointer-events-auto"
+          >
+            <button
+              type="button"
+              x-show="$store.clipPlayer.hasNext"
+              :disabled="!$store.clipPlayer.hasNext || $store.clipPlayer.loadingMore"
+              @click.stop="$store.clipPlayer.next()"
+              @mouseenter="$store.clipPlayer.keepControlsVisible()"
+              @mouseleave="$store.clipPlayer.revealControls()"
+              aria-label="Clip siguiente"
+              title="Clip siguiente (→)"
+              :class="$store.clipPlayer.controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'"
+              class="knk-notch-sm inline-flex items-center justify-center w-12 h-12 bg-black/75 border border-white/20 text-white enabled:hover:text-(--knk-primary) enabled:hover:border-(--knk-primary) disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200 cursor-pointer shadow-lg"
+            >
+              <span
+                x-show="$store.clipPlayer.loadingMore"
+                x-cloak
+                class="inline-flex"
+              >
+                <Spinner class="w-5 h-5 text-(--knk-primary)" />
+              </span>
+              <ChevronRight
+                x-show="!$store.clipPlayer.loadingMore"
+                class="size-6"
+              />
+            </button>
+          </div>
+        </div>
+
+        <!-- Footer metadata (hidden in fullscreen) -->
+        <div
+          x-show="!$store.clipPlayer.isFullscreen"
+          class="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-t border-(--knk-line) text-xs text-(--knk-text-muted)"
+        >
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <span class="inline-flex items-center gap-1.5 text-(--knk-text)">
+              <User class="size-3.5 text-(--knk-text-faint)" />
+              <span x-text="$store.clipPlayer.clip.creatorName"></span>
+            </span>
+            <span class="inline-flex items-center gap-1.5 tabular-nums">
+              <Eye class="size-3.5 text-(--knk-primary)" />
+              <span x-text="`${$store.clipPlayer.clip.viewCountLabel} visitas`"></span>
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <Calendar class="size-3.5 text-(--knk-text-faint)" />
+              <span x-text="$store.clipPlayer.clip.dateLabel"></span>
+            </span>
+            <span
+              class="tabular-nums text-(--knk-text-faint)"
+              x-text="$store.clipPlayer.clip.durationLabel"
+            ></span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <template x-if="$store.clipPlayer.clip.gameId && $store.clipPlayer.clip.gameName">
+              <a
+                :href="`/games/${$store.clipPlayer.clip.gameId}`"
+                class="inline-flex items-center gap-1.5 text-(--knk-text-muted) hover:text-(--knk-primary) transition-colors"
+              >
+                <Gamepad2 class="size-3.5" />
+                <span x-text="$store.clipPlayer.clip.gameName"></span>
+              </a>
+            </template>
+
+            <template x-if="$store.clipPlayer.clip.streamId">
+              <a
+                :href="`/streams/${$store.clipPlayer.clip.streamId}`"
+                class="inline-flex items-center gap-1.5 text-(--knk-text-muted) hover:text-(--knk-primary) transition-colors"
+              >
+                <Tv class="size-3.5" />
+                <span>Ver directo</span>
+              </a>
+            </template>
+
+            <a
+              :href="$store.clipPlayer.clip.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="knk-notch-sm inline-flex items-center gap-1.5 px-3 py-1.5 font-medium bg-(--knk-twitch) text-white hover:bg-(--knk-twitch-hover) transition-colors"
+            >
+              <span>Abrir en Twitch</span>
+              <ExternalLink class="size-3.5" />
+            </a>
+          </div>
+        </div>
+
+        {rankingCategoryId && (
+          <div
+            x-show="!$store.clipPlayer.isFullscreen && Boolean($store.clipPlayer.clip.dbClipId)"
+            class="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-t border-(--knk-line) bg-(--knk-surface-2) text-xs"
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <span
+                x-show="Boolean($store.clipPodium?.getRank?.($store.clipPlayer.clip.dbClipId))"
+                x-cloak
+                x-text="({ 1: '🥇 En Oro', 2: '🥈 En Plata', 3: '🥉 En Bronce' })[$store.clipPodium?.getRank?.($store.clipPlayer.clip.dbClipId)] || ''"
+                class="knk-notch-sm inline-flex items-center px-2.5 py-1 font-semibold bg-(--knk-primary-bg) border border-(--knk-primary)/60 text-(--knk-primary-text)"
+              ></span>
+
+              <button
+                type="button"
+                x-show="!$store.clipPodium?.isRank?.($store.clipPlayer.clip.dbClipId, 1)"
+                @click.stop={`window.handleClipPodiumDrop?.($store.clipPlayer.clip.dbClipId, 1, ${rankingCategoryId}, ${rankingYear})`}
+                class="knk-notch-sm px-2.5 py-1 font-medium border border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/25 text-amber-300 transition-colors cursor-pointer"
+              >
+                🥇 Oro
+              </button>
+              <button
+                type="button"
+                x-show="!$store.clipPodium?.isRank?.($store.clipPlayer.clip.dbClipId, 2)"
+                @click.stop={`window.handleClipPodiumDrop?.($store.clipPlayer.clip.dbClipId, 2, ${rankingCategoryId}, ${rankingYear})`}
+                class="knk-notch-sm px-2.5 py-1 font-medium border border-slate-300/40 bg-slate-300/10 hover:bg-slate-300/25 text-slate-200 transition-colors cursor-pointer"
+              >
+                🥈 Plata
+              </button>
+              <button
+                type="button"
+                x-show="!$store.clipPodium?.isRank?.($store.clipPlayer.clip.dbClipId, 3)"
+                @click.stop={`window.handleClipPodiumDrop?.($store.clipPlayer.clip.dbClipId, 3, ${rankingCategoryId}, ${rankingYear})`}
+                class="knk-notch-sm px-2.5 py-1 font-medium border border-amber-700/40 bg-amber-700/15 hover:bg-amber-700/30 text-amber-400 transition-colors cursor-pointer"
+              >
+                🥉 Bronce
+              </button>
+
+              <button
+                type="button"
+                x-show="Boolean($store.clipPodium?.getRank?.($store.clipPlayer.clip.dbClipId))"
+                x-cloak
+                @click.stop={`window.removeClipPodium?.($store.clipPodium.getRank($store.clipPlayer.clip.dbClipId), ${rankingCategoryId}, ${rankingYear})`}
+                class="knk-notch-sm px-2.5 py-1 font-medium border border-red-900/50 bg-red-950/40 hover:bg-red-900/60 text-red-300 transition-colors cursor-pointer"
+              >
+                Quitar del podio
+              </button>
+            </div>
+
+            {canModerate && (
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  x-show="$store.clipPlayer.clip.curatedState !== 'approved'"
+                  @click.stop="window.curateClip?.($store.clipPlayer.clip.dbClipId, 'approved')"
+                  class="knk-notch-sm px-2.5 py-1 font-medium border border-(--knk-success-border) bg-(--knk-success-bg) text-(--knk-success-text) hover:brightness-110 transition-all cursor-pointer"
+                >
+                  Aprobar
+                </button>
+                <button
+                  type="button"
+                  x-show="$store.clipPlayer.clip.curatedState !== 'hidden'"
+                  @click.stop="window.curateClip?.($store.clipPlayer.clip.dbClipId, 'hidden')"
+                  class="knk-notch-sm px-2.5 py-1 font-medium border border-(--knk-danger-border) bg-(--knk-danger-bg) text-(--knk-danger-text) hover:brightness-110 transition-all cursor-pointer"
+                >
+                  Quitar de candidatos
+                </button>
+                <button
+                  type="button"
+                  x-show="$store.clipPlayer.clip.curatedState && $store.clipPlayer.clip.curatedState !== 'auto'"
+                  x-cloak
+                  @click.stop="window.curateClip?.($store.clipPlayer.clip.dbClipId, 'auto')"
+                  class="knk-notch-sm px-2.5 py-1 font-medium border border-(--knk-line) bg-(--knk-surface) text-(--knk-text-muted) hover:text-white transition-colors cursor-pointer"
+                >
+                  Auto
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <!-- Desktop Next Button (normal modal mode) -->
+      <div
+        x-show="!$store.clipPlayer.isFullscreen"
+        @click.stop
+        class="hidden md:flex shrink-0"
+      >
+        <button
+          type="button"
+          @click.stop="$store.clipPlayer.next()"
+          :disabled="!$store.clipPlayer.hasNext || $store.clipPlayer.loadingMore"
+          aria-label="Clip siguiente"
+          title="Clip siguiente (→)"
+          class="inline-flex items-center justify-center w-11 h-11 knk-notch-sm bg-(--knk-surface) border border-(--knk-line-strong) text-(--knk-text) enabled:hover:text-(--knk-primary) enabled:hover:border-(--knk-primary) disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+        >
+          <span
+            x-show="$store.clipPlayer.loadingMore"
+            x-cloak
+            class="inline-flex"
+          >
+            <Spinner class="w-5 h-5 text-(--knk-primary)" />
+          </span>
+          <ChevronRight
+            x-show="!$store.clipPlayer.loadingMore"
+            class="size-6"
+          />
+        </button>
+      </div>
+    </div>
+  </template>
+</div>

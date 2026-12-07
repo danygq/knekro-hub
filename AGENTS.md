@@ -1,7 +1,7 @@
 ---
 module: agent-onboarding
 owner_area: repo-wide
-last_verified_against_commit: 6fc88f4
+last_verified_against_commit: 777eaad
 depends_on: [ARCHITECTURE.md, docs/INDEX.md]
 ---
 
@@ -40,7 +40,7 @@ inquiries:
 - **No new deps without reason.** Check `package.json` first; the stack is deliberately small.
 - **Don't hallucinate schema.** Confirmed tables are documented in `docs/modules/data-layer.md` (`streams`,
   `twitch_channel_update`, `game_status`, `games`, `games_statuses`, `games_user_votes`, `tags`, `games_tags`, `roles`,
-  `user_roles`, `audit_logs`, `ranking_categories`, `ranking_items`). Anything else is inferred — verify against Supabase before
+  `user_roles`, `audit_logs`, `ranking_categories`, `ranking_items`, `clips`, `ranking_clip_items`). Anything else is inferred — verify against Supabase before
   relying on it. Mark unknowns "unclear — needs confirmation".
 
 ## Development workflow
@@ -96,4 +96,4 @@ Docs are snapshots pinned to `last_verified_against_commit` (see `docs/DOC_COVER
 
 ## Open work (status)
 
-`/` is wired to Supabase via `loadHomeStreams` (`get_recent_streams`) and `loadRecentGames` (`get_recent_games`); `/games` is wired to Supabase (`games` + `game_status`) via `lib/games.ts`; `/streams` is wired via `lib/streams.ts`; `/ranking` and `/ranking/goty` are wired to Supabase (`ranking_categories` + `ranking_items`) via `lib/ranking.ts` (see `docs/modules/rankings.md`).
+`/` is wired to Supabase via `loadHomeStreams` (`get_recent_streams`) and `loadRecentGames` (`get_recent_games`); `/games` is wired to Supabase (`games` + `game_status`) via `lib/games.ts`; `/streams` is wired via `lib/streams.ts`; `/clips` is wired to Supabase (`clips`) via `lib/clips.ts`; `/ranking`, `/ranking/goty`, and `/ranking/clips` are wired to Supabase (`ranking_categories`, `ranking_items`, `ranking_clip_items`) via `lib/ranking.ts` and `lib/rankingClips.ts` (see `docs/modules/rankings.md`).

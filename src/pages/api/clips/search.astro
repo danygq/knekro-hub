@@ -1,0 +1,123 @@
+---
+import ClipCard from "@/components/clips/ClipCard.astro";
+import ClipGamesFacet from "@/components/clips/ClipGamesFacet.astro";
+import ClipInfiniteScrollSentinel from "@/components/clips/ClipInfiniteScrollSentinel.astro";
+import ClipMonthsFacet from "@/components/clips/ClipMonthsFacet.astro";
+import {
+  fetchClips,
+  isValidClipSortOption,
+  loadClipFilterOptions,
+} from "@/lib/clips";
+import { parseIdList } from "@/lib/games";
+
+const dbClient = Astro.locals.supabase;
+
+const q = (Astro.url.searchParams.get("q") ?? "").trim();
+
+const yearRaw = (Astro.url.searchParams.get("year") ?? "").trim();
+const parsedYear = yearRaw ? Number(yearRaw) : NaN;
+const year =
+  Number.isInteger(parsedYear) && parsedYear >= 2016 && parsedYear <= 2100
+    ? parsedYear
+    : null;
+
+const monthRaw = (Astro.url.searchParams.get("month") ?? "").trim();
+const parsedMonth = monthRaw ? Number(monthRaw) : NaN;
+const month =
+  Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+    ? parsedMonth
+    : null;
+
+const gameIds = parseIdList(Astro.url.searchParams.get("games"));
+const hideDuplicates = Astro.url.searchParams.get("hide_dup") !== "0";
+const rankingOnly = Astro.url.searchParams.get("ranking_only") === "1";
+
+const rawSort = Astro.url.searchParams.get("sort");
+const sort = isValidClipSortOption(rawSort) ? rawSort : "views_desc";
+
+const offset = Math.max(0, Number(Astro.url.searchParams.get("offset") ?? "0"));
+const limit = Math.min(
+  48,
+  Math.max(1, Number(Astro.url.searchParams.get("limit") ?? "24")),
+);
+
+const [{ clips, total }, filterOptions] = await Promise.all([
+  fetchClips(dbClient, {
+    query: q,
+    year,
+    month,
+    gameIds,
+    hideDuplicates,
+    rankingOnly,
+    sort,
+    offset,
+    limit,
+  }),
+  offset === 0
+    ? loadClipFilterOptions(dbClient, {
+        year,
+        rankingOnly,
+        hideDuplicates,
+      })
+    : Promise.resolve(null),
+]);
+
+const visibleCount = Math.min(total, offset + clips.length);
+const noResults = total === 0;
+const hasMore = offset + limit < total;
+const nextOffset = offset + limit;
+---
+
+{offset === 0 ? (
+  <>
+    <span id="clips-visible-count" hx-swap-oob="innerHTML">
+      {visibleCount}
+    </span>
+    <span id="clips-total-count" hx-swap-oob="innerHTML">
+      {total}
+    </span>
+    <p
+      id="clips-no-results"
+      hx-swap-oob="true"
+      hidden={!noResults}
+      class="text-sm text-(--knk-text-muted) mt-4"
+    >
+      No hay clips que coincidan con la búsqueda o los filtros.
+    </p>
+    {filterOptions && (
+      <>
+        <ClipMonthsFacet
+          months={filterOptions.months}
+          activeMonth={month}
+          oob={true}
+        />
+        <ClipGamesFacet
+          games={filterOptions.games}
+          activeGameIds={gameIds}
+          oob={true}
+        />
+      </>
+    )}
+  </>
+) : (
+  clips.length > 0 && (
+    <span id="clips-visible-count" hx-swap-oob="innerHTML">
+      {visibleCount}
+    </span>
+  )
+)}
+
+{clips.map((clip, index) => (
+  <ClipCard
+    clip={clip}
+    loading={offset === 0 && index < 6 ? "eager" : "lazy"}
+  />
+))}
+
+{hasMore && <ClipInfiniteScrollSentinel offset={nextOffset} limit={limit} />}
+
+{!hasMore && total > 0 && offset > 0 && (
+  <div class="col-span-full w-full text-center py-6 text-xs text-(--knk-text-faint)">
+    Has llegado al final de los clips
+  </div>
+)}

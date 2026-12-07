@@ -3,6 +3,7 @@
 // or reach into a specific domain file (e.g. "@/types/games").
 
 export * from "./audit";
+export * from "./clips";
 export * from "./db";
 export * from "./games";
 export * from "./ranking";

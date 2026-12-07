@@ -1,0 +1,311 @@
+---
+import type { ClipFilterOptions } from "@/types";
+import {
+  Check,
+  ChevronDown,
+  CircleDot,
+  CircleX,
+  Search,
+  X,
+} from "@lucide/astro";
+import ClipGamesFacet from "./ClipGamesFacet.astro";
+import ClipMonthsFacet from "./ClipMonthsFacet.astro";
+
+interface Props {
+  storeName?: string;
+  filterOptions: ClipFilterOptions;
+  idPrefix?: string;
+  initialYear?: number | null;
+  initialMonth?: number | null;
+  initialGameIds?: number[];
+  initialRankingOnly?: boolean;
+  initialHideDuplicates?: boolean;
+  showSelectionToggles?: boolean;
+  showModerationMode?: boolean;
+}
+
+const {
+  storeName = "clipsFilters",
+  filterOptions,
+  idPrefix = "clips-filter",
+  initialYear = 2026,
+  initialMonth = null,
+  initialGameIds = [],
+  initialRankingOnly = false,
+  initialHideDuplicates = true,
+  showSelectionToggles = true,
+  showModerationMode = false,
+} = Astro.props;
+
+const storeExpr = `$store.${storeName}`;
+const totalYearsCount = filterOptions.years.reduce(
+  (sum, y) => sum + y.clip_count,
+  0,
+);
+const hasInitialActiveFilters =
+  initialMonth !== null ||
+  initialGameIds.length > 0 ||
+  initialRankingOnly ||
+  !initialHideDuplicates;
+---
+
+<div
+  id={`${idPrefix}-backdrop`}
+  class="knk-filter-backdrop"
+  :class={`{ 'open': ${storeExpr}?.menuOpen && !${storeExpr}?.isDesktop }`}
+  @click={`${storeExpr}?.closeMenu?.()`}
+  aria-hidden="true"
+></div>
+
+<aside
+  id={`${idPrefix}-panel`}
+  class="knk-filter-panel"
+  :class={`{ 'open': ${storeExpr}?.menuOpen && !${storeExpr}?.isDesktop, 'closed': !${storeExpr}?.menuOpen && ${storeExpr}?.isDesktop }`}
+  aria-label="Filtros de clips"
+>
+  <div class="sticky top-0 z-10 flex items-center justify-between px-4 py-3 border-b border-(--knk-line) bg-(--knk-surface-2)">
+    <span class="font-(--font-display) text-sm tracking-tight">Filtros</span>
+    <button
+      type="button"
+      id={`${idPrefix}-close`}
+      @click={`${storeExpr}?.closeMenu?.()`}
+      class="knk-notch-sm inline-flex items-center justify-center w-7 h-7 text-(--knk-text-muted) hover:text-(--knk-text) transition-colors cursor-pointer"
+      aria-label="Cerrar panel de filtros"
+    >
+      <CircleX class="size-5 shrink-0" />
+    </button>
+  </div>
+
+  <div
+    class="p-3 space-y-6"
+    x-data="{
+      dateExpanded: true,
+      gamesExpanded: true,
+      gameSearch: '',
+      hasMatch(name) {
+        if (!this.gameSearch.trim()) return true;
+        return name.toLowerCase().includes(this.gameSearch.trim().toLowerCase());
+      },
+      get hasAnyMatch() {
+        if (!this.gameSearch.trim()) return true;
+        const q = this.gameSearch.trim().toLowerCase();
+        const items = this.$refs.gamesContainer?.querySelectorAll('[data-game-name]') ?? [];
+        return Array.from(items).some((el) => (el.getAttribute('data-game-name') || '').includes(q));
+      }
+    }"
+  >
+    <!-- Reset Filters -->
+    <div>
+      <button
+        type="button"
+        id={`${idPrefix}-reset`}
+        aria-pressed={hasInitialActiveFilters ? "false" : "true"}
+        :aria-pressed={`(${storeExpr}?.totalCount ?? 0) === 0 ? 'true' : 'false'`}
+        @click={`(${storeExpr}?.totalCount ?? 0) > 0 && ${storeExpr}?.resetAll?.()`}
+        class:list={[
+          "knk-filter-reset knk-notch-sm inline-flex items-center justify-center gap-2 w-full px-3 py-2 text-sm font-medium bg-(--knk-surface) text-(--knk-text-muted) border border-(--knk-line) hover:text-(--knk-text) hover:border-(--knk-line-strong) transition-colors cursor-pointer",
+          !hasInitialActiveFilters && "active",
+        ]}
+        :class={`{ 'active': (${storeExpr}?.totalCount ?? 0) === 0 }`}
+      >
+        <CircleDot width={14} height={14} color="currentColor" />
+        Todos
+      </button>
+    </div>
+
+    <!-- Quick Toggles -->
+    {(showSelectionToggles || showModerationMode) && (
+      <div class="space-y-2">
+        <p class="text-xs font-medium uppercase tracking-wide text-(--knk-text-faint)">
+          Selección
+        </p>
+
+        {showSelectionToggles && (
+          <>
+            <button
+              type="button"
+              @click={`${storeExpr}?.toggleRankingOnly?.()`}
+              aria-pressed={initialRankingOnly ? "true" : "false"}
+              :aria-pressed={`${storeExpr}?.rankingOnly ? 'true' : 'false'`}
+              class:list={[
+                "knk-clip-toggle knk-notch-sm w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium bg-(--knk-surface-2) border border-(--knk-line) text-(--knk-text-muted) hover:text-(--knk-text) hover:border-(--knk-line-strong) transition-colors cursor-pointer",
+                initialRankingOnly && "active",
+              ]}
+              :class={`{ 'active': ${storeExpr}?.rankingOnly }`}
+            >
+              <span>Candidatos al ranking</span>
+              <span class="inline-flex items-center justify-center w-4 h-4">
+                <Check
+                  x-show={`${storeExpr}?.rankingOnly`}
+                  x-cloak
+                  class="size-3.5"
+                />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              @click={`${storeExpr}?.toggleHideDuplicates?.()`}
+              aria-pressed={initialHideDuplicates ? "true" : "false"}
+              :aria-pressed={`${storeExpr}?.hideDuplicates ? 'true' : 'false'`}
+              class:list={[
+                "knk-clip-toggle knk-notch-sm w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium bg-(--knk-surface-2) border border-(--knk-line) text-(--knk-text-muted) hover:text-(--knk-text) hover:border-(--knk-line-strong) transition-colors cursor-pointer",
+                initialHideDuplicates && "active",
+              ]}
+              :class={`{ 'active': ${storeExpr}?.hideDuplicates }`}
+            >
+              <span>Ocultar duplicados</span>
+              <span class="inline-flex items-center justify-center w-4 h-4">
+                <Check
+                  x-show={`${storeExpr}?.hideDuplicates`}
+                  class="size-3.5"
+                />
+              </span>
+            </button>
+          </>
+        )}
+
+        {showModerationMode && (
+          <button
+            type="button"
+            @click={`${storeExpr}?.toggleModerationMode?.()`}
+            aria-pressed="false"
+            :aria-pressed={`${storeExpr}?.moderationMode ? 'true' : 'false'`}
+            class="knk-clip-toggle knk-notch-sm w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium bg-(--knk-surface-2) border border-(--knk-line) text-(--knk-text-muted) hover:text-(--knk-text) hover:border-(--knk-line-strong) transition-colors cursor-pointer"
+            :class={`{ 'active': ${storeExpr}?.moderationMode }`}
+          >
+            <span>Mostrar todos / ocultos</span>
+            <span class="inline-flex items-center justify-center w-4 h-4">
+              <Check
+                x-show={`${storeExpr}?.moderationMode`}
+                x-cloak
+                class="size-3.5"
+              />
+            </span>
+          </button>
+        )}
+      </div>
+    )}
+
+    <!-- Date Filters: Año / Mes -->
+    <div>
+      <button
+        type="button"
+        @click="dateExpanded = !dateExpanded"
+        aria-expanded="true"
+        :aria-expanded="dateExpanded ? 'true' : 'false'"
+        class="flex items-center justify-between w-full text-xs font-medium uppercase tracking-wide text-(--knk-text-faint) hover:text-(--knk-text) transition-colors cursor-pointer mb-3"
+      >
+        <span>Mes / Año</span>
+        <ChevronDown
+          class="size-4 text-(--knk-text-muted) transition-transform duration-200"
+          :class="{ '-rotate-180': dateExpanded }"
+        />
+      </button>
+
+      <div x-show="dateExpanded" class="space-y-4">
+        <div class="space-y-2">
+          <p class="text-[11px] font-medium uppercase tracking-wide text-(--knk-text-faint)">
+            Año
+          </p>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              @click={`${storeExpr}?.setYear?.(null)`}
+              aria-pressed={initialYear === null ? "true" : "false"}
+              :aria-pressed={`${storeExpr}?.year === null ? 'true' : 'false'`}
+              class:list={[
+                "knk-clip-chip knk-notch-sm inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-(--knk-surface-2) border border-(--knk-line) text-(--knk-text-muted) hover:text-(--knk-text) hover:border-(--knk-line-strong) transition-colors cursor-pointer",
+                initialYear === null && "active",
+              ]}
+              :class={`{ 'active': ${storeExpr}?.year === null }`}
+            >
+              <span>Todos</span>
+              {totalYearsCount > 0 && (
+                <span class="text-[11px] opacity-75 tabular-nums">
+                  {totalYearsCount}
+                </span>
+              )}
+            </button>
+            {filterOptions.years.map((y) => (
+              <button
+                type="button"
+                @click={`${storeExpr}?.setYear?.(${y.year})`}
+                aria-pressed={initialYear === y.year ? "true" : "false"}
+                :aria-pressed={`${storeExpr}?.year === ${y.year} ? 'true' : 'false'`}
+                class:list={[
+                  "knk-clip-chip knk-notch-sm inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-(--knk-surface-2) border border-(--knk-line) text-(--knk-text-muted) hover:text-(--knk-text) hover:border-(--knk-line-strong) transition-colors cursor-pointer tabular-nums",
+                  initialYear === y.year && "active",
+                ]}
+                :class={`{ 'active': ${storeExpr}?.year === ${y.year} }`}
+              >
+                <span>{y.year}</span>
+                <span class="text-[11px] opacity-75">{y.clip_count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-[11px] font-medium uppercase tracking-wide text-(--knk-text-faint)">
+            Mes
+          </p>
+          <ClipMonthsFacet
+            months={filterOptions.months}
+            activeMonth={initialMonth}
+            storeName={storeName}
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Games -->
+    {filterOptions.games.length > 0 && (
+      <div>
+        <button
+          type="button"
+          @click="gamesExpanded = !gamesExpanded"
+          aria-expanded="true"
+          :aria-expanded="gamesExpanded ? 'true' : 'false'"
+          class="flex items-center justify-between w-full text-xs font-medium uppercase tracking-wide text-(--knk-text-faint) hover:text-(--knk-text) transition-colors cursor-pointer mb-3"
+        >
+          <span>Juegos</span>
+          <ChevronDown
+            class="size-4 text-(--knk-text-muted) transition-transform duration-200"
+            :class="{ '-rotate-180': gamesExpanded }"
+          />
+        </button>
+
+        <div x-show="gamesExpanded" x-ref="gamesContainer">
+          <div class="relative mb-2">
+            <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 shrink-0 size-3.5 text-(--knk-text-faint)" />
+            <input
+              type="search"
+              placeholder="Buscar juegos…"
+              x-model="gameSearch"
+              autocomplete="off"
+              spellcheck="false"
+              class="knk-notch-sm w-full pl-8 pr-7 py-1.5 text-xs bg-(--knk-surface-2) text-(--knk-text) border border-(--knk-line) hover:border-(--knk-line-strong) transition-colors [&::-webkit-search-decoration]:appearance-none"
+            />
+            <button
+              type="button"
+              x-show="gameSearch"
+              x-cloak
+              @click="gameSearch = ''"
+              aria-label="Limpiar búsqueda de juegos"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-5 h-5 text-(--knk-text-muted) hover:text-(--knk-text) transition-colors cursor-pointer"
+            >
+              <X class="size-3 shrink-0" />
+            </button>
+          </div>
+
+          <ClipGamesFacet
+            games={filterOptions.games}
+            activeGameIds={initialGameIds}
+            storeName={storeName}
+          />
+        </div>
+      </div>
+    )}
+  </div>
+</aside>

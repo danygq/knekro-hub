@@ -6,7 +6,12 @@ interface Props extends HTMLAttributes<"svg"> {
   class?: string;
 }
 
-const { class: className = "w-4 h-4 text-(--knk-primary)" } = Astro.props;
+const { class: className = "w-4 h-4 text-(--knk-primary)", ...rest } =
+  Astro.props;
 ---
 
-<LoaderCircle class:list={["animate-spin", className]} aria-hidden="true" />
+<LoaderCircle
+  class:list={["animate-spin", className]}
+  aria-hidden="true"
+  {...rest}
+/>

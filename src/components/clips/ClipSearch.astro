@@ -1,0 +1,56 @@
+---
+import Spinner from "@/components/Spinner.astro";
+import { Search, X } from "@lucide/astro";
+
+interface Props {
+  storeName?: string;
+  endpoint?: string;
+}
+
+const { storeName = "clipsFilters", endpoint = "/api/clips/search" } =
+  Astro.props;
+const storeExpr = `$store.${storeName}`;
+---
+
+<div class="flex-1" role="search" x-data>
+  <label for="clips-search" class="sr-only">
+    Buscar clips por título o creador
+  </label>
+  <div class="relative w-full max-w-md">
+    <Search class="z-1 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 shrink-0 size-4 text-(--knk-text-faint) transition-opacity duration-150 in-[.htmx-request]:opacity-0" />
+
+    <Spinner class="z-1 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 shrink-0 w-4 h-4 text-(--knk-primary) not-in-[.htmx-request]:opacity-0 transition-opacity duration-150" />
+
+    <input
+      x-ref="searchInput"
+      id="clips-search"
+      name="q"
+      type="search"
+      placeholder="Buscar por título o creador…"
+      autocomplete="off"
+      spellcheck="false"
+      x-model={`${storeExpr}.query`}
+      @input={`${storeExpr}?.resetOffset?.()`}
+      hx-get={endpoint}
+      hx-trigger="input changed delay:300ms, search, clips-filter-changed from:body"
+      hx-vals={`js:{ ...(window.Alpine?.store('${storeName}')?.toQueryParams?.({ offset: 0, limit: 24 }) ?? { offset: 0, limit: 24 }) }`}
+      hx-target="#clips-grid"
+      hx-swap="innerHTML"
+      hx-sync="this:replace"
+      hx-indicator="closest .relative"
+      class="knk-notch w-full pl-10 pr-10 py-2 text-sm bg-(--knk-surface) text-(--knk-text) border border-(--knk-line) hover:border-(--knk-line-strong) transition-colors [&::-webkit-search-decoration]:appearance-none"
+    />
+
+    <button
+      id="clips-search-clear"
+      type="button"
+      x-show={`${storeExpr}?.query`}
+      x-cloak
+      @click={`${storeExpr} && (${storeExpr}.query = ''); ${storeExpr}?.resetOffset?.(); $nextTick(() => $refs.searchInput.dispatchEvent(new Event('input', { bubbles: true })));`}
+      aria-label="Limpiar búsqueda"
+      class="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-6 h-6 text-(--knk-text-muted) hover:text-(--knk-primary) transition-colors cursor-pointer"
+    >
+      <X class="size-3 shrink-0" />
+    </button>
+  </div>
+</div>

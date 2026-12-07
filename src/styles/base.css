@@ -29,6 +29,10 @@ button {
   cursor: pointer;
 }
 
+button:disabled {
+  cursor: not-allowed;
+}
+
 /* Low-motion users: kill the live pulse animation */
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse {
