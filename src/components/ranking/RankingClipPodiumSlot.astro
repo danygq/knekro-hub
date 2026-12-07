@@ -1,0 +1,183 @@
+---
+import {
+  formatClipDate,
+  formatClipDuration,
+  formatClipViews,
+} from "@/lib/clips";
+import type { RankingClipItem } from "@/types";
+import { Eye, Play, User } from "@lucide/astro";
+
+interface Props {
+  rank: 1 | 2 | 3;
+  item?: RankingClipItem | null;
+  categoryId: number;
+  year: number;
+}
+
+const { rank, item = null, categoryId, year } = Astro.props;
+
+const rankMetadata: Record<
+  1 | 2 | 3,
+  { label: string; emoji: string; badgeClass: string }
+> = {
+  1: { label: "Oro", emoji: "🥇", badgeClass: "knk-medal-gold" },
+  2: { label: "Plata", emoji: "🥈", badgeClass: "knk-medal-silver" },
+  3: { label: "Bronce", emoji: "🥉", badgeClass: "knk-medal-bronze" },
+};
+
+const meta = rankMetadata[rank];
+const clip = item?.clip ?? null;
+
+const viewCountLabel = clip ? formatClipViews(clip.view_count) : "0";
+const durationLabel = clip ? formatClipDuration(clip.duration) : "0:00";
+const dateLabel = clip ? formatClipDate(clip.clip_created_at) : "--";
+
+const modalPayload = clip
+  ? JSON.stringify({
+      dbClipId: clip.id,
+      curatedState: clip.curated_state ?? "auto",
+      twitchClipId: clip.twitch_clip_id,
+      title: clip.title,
+      embedUrl: clip.embed_url,
+      url: clip.url,
+      creatorName: clip.creator_name,
+      viewCountLabel,
+      durationLabel,
+      dateLabel,
+      gameId: clip.game_id,
+      gameName: clip.game_name,
+      streamId: clip.stream_id,
+    })
+  : "";
+
+const moveTargets = ([1, 2, 3] as const).filter((r) => r !== rank);
+---
+
+<div
+  class={`knk-podium-slot knk-clip-podium-slot knk-podium-slot-${rank} knk-clip-podium-slot-${rank} w-full`}
+  data-rank={rank}
+  data-has-game={clip ? "true" : "false"}
+>
+  <div class="flex items-center justify-between gap-2 mb-3 w-full">
+    <div class="flex items-center gap-2.5">
+      <div
+        class={`w-8 h-8 rounded-lg flex items-center justify-center border text-base shadow-sm ${meta.badgeClass}`}
+      >
+        <span aria-hidden="true">{meta.emoji}</span>
+      </div>
+      <div>
+        <span class="text-[10px] font-semibold tracking-wider uppercase text-(--knk-text-muted)">
+          Puesto #{rank}
+        </span>
+        <h4 class="font-(--font-display) text-sm text-white tracking-tight leading-none">
+          {meta.label}
+        </h4>
+      </div>
+    </div>
+
+    {clip && (
+      <button
+        type="button"
+        title="Quitar del podio"
+        class="knk-notch-sm text-[11px] px-2 py-0.5 text-red-400 hover:text-red-300 border border-red-900/40 hover:border-red-500/50 bg-red-950/30 transition-all cursor-pointer"
+        onclick={`window.removeClipPodium(${rank}, ${categoryId}, ${year})`}
+      >
+        Quitar
+      </button>
+    )}
+  </div>
+
+  <div class="knk-podium-card-wrapper">
+    <div class="knk-podium-aura" aria-hidden="true" />
+
+    <div
+      class="knk-podium-dropzone knk-clip-podium-dropzone w-full"
+      data-rank={rank}
+      data-category-id={categoryId}
+      data-year={year}
+    >
+      {clip ? (
+        <article
+          x-data
+          class="knk-podium-item knk-ranking-clip-card group relative w-full border border-(--knk-line) bg-(--knk-surface) hover:border-(--knk-line-strong) transition-colors select-none cursor-grab active:cursor-grabbing"
+          data-db-clip-id={clip.id}
+          data-rank={rank}
+        >
+          <button
+            type="button"
+            data-clip={modalPayload}
+            @click.stop="$store.clipPlayer?.openFromEl?.($el)"
+            aria-label={`Reproducir clip: ${clip.title}`}
+            class="relative block w-full aspect-video bg-(--knk-surface-2) overflow-hidden cursor-pointer text-left"
+          >
+            <img
+              src={clip.thumbnail_url}
+              alt={clip.title}
+              loading="eager"
+              decoding="async"
+              class="w-full h-full object-cover"
+            />
+            <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20"></div>
+            <span class="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <span class="knk-notch-sm inline-flex items-center justify-center w-10 h-10 bg-black/75 border border-white/20 text-white group-hover:bg-(--knk-primary) group-hover:border-(--knk-primary) transition-colors">
+                <Play class="size-4 fill-current translate-x-0.5" />
+              </span>
+            </span>
+            <div class="pointer-events-none absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2 text-[11px] text-white tabular-nums">
+              <span class="knk-notch-sm inline-flex items-center gap-1 px-2 py-0.5 bg-black/80">
+                <Eye class="size-3 text-(--knk-primary)" />
+                {viewCountLabel}
+              </span>
+              <span class="knk-notch-sm px-2 py-0.5 bg-black/80">
+                {durationLabel}
+              </span>
+            </div>
+          </button>
+
+          <div class="p-3 space-y-2">
+            <h3
+              class="font-(--font-display) text-sm tracking-tight text-white line-clamp-2"
+              title={clip.title}
+            >
+              {clip.title}
+            </h3>
+
+            <div class="flex items-center justify-between gap-2 text-xs text-(--knk-text-muted)">
+              <span class="inline-flex items-center gap-1 min-w-0 truncate">
+                <User class="size-3 shrink-0 text-(--knk-text-faint)" />
+                <span class="truncate">{clip.creator_name}</span>
+              </span>
+
+              <div class="flex items-center gap-1 shrink-0">
+                {moveTargets.map((targetRank) => (
+                  <button
+                    type="button"
+                    title={`Mover a ${rankMetadata[targetRank].label}`}
+                    class="knk-notch-sm px-1.5 py-0.5 text-[11px] bg-(--knk-surface-2) border border-(--knk-line) hover:border-(--knk-primary) text-(--knk-text-muted) hover:text-white transition-colors cursor-pointer"
+                    onclick={`event.stopPropagation(); window.handleClipPodiumDrop(${clip.id}, ${targetRank}, ${categoryId}, ${year})`}
+                  >
+                    {rankMetadata[targetRank].emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </article>
+      ) : (
+        <div class="knk-podium-empty w-full aspect-video flex flex-col items-center justify-center p-5 text-center pointer-events-none select-none">
+          <div class="knk-podium-empty-icon-wrap">
+            <span class="text-2xl" aria-hidden="true">
+              {meta.emoji}
+            </span>
+          </div>
+          <span class="text-sm font-semibold text-white tracking-tight">
+            {meta.label}
+          </span>
+          <span class="text-xs text-(--knk-text-muted) mt-1 leading-tight">
+            Arrastra un clip aquí o asigna una medalla abajo
+          </span>
+        </div>
+      )}
+    </div>
+  </div>
+</div>

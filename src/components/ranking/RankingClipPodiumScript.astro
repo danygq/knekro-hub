@@ -1,0 +1,367 @@
+<script>
+  import htmx from "htmx.org";
+  import Alpine from "alpinejs";
+  import Sortable from "sortablejs";
+  import { isValidClipSortOption } from "@/lib/clips";
+  import {
+    registerClipPlayerStore,
+    registerClipPodiumStore,
+    registerClipsFiltersStore,
+  } from "@/lib/clips-filters-store";
+  import type { LocalClipPodiumPlacement } from "@/lib/rankingClips";
+  import {
+    assignLocalClipPodium,
+    getLocalClipPodiumItems,
+    removeLocalClipPodium,
+  } from "@/lib/rankingClipsLocalStorage";
+
+  (window as any).Alpine = Alpine;
+  (window as any).htmx = htmx;
+  (window as any).Sortable = Sortable;
+
+  function getPodiumContext(): {
+    wrapper: HTMLElement | null;
+    isAuthenticated: boolean;
+    categoryId: number;
+    year: number;
+  } {
+    const wrapper = document.getElementById("ranking-podium-wrapper");
+    return {
+      wrapper,
+      isAuthenticated: wrapper?.dataset.authenticated === "true",
+      categoryId: Number(wrapper?.dataset.categoryId ?? "0"),
+      year: Number(wrapper?.dataset.year ?? "2026"),
+    };
+  }
+
+  const { categoryId: ctxCategoryId, year: ctxYear } = getPodiumContext();
+  const layoutEl = document.getElementById("clips-layout");
+
+  const rawYear = layoutEl?.dataset?.initialYear ?? "2026";
+  const parsedYear = rawYear ? Number(rawYear) : NaN;
+  const initialYear =
+    Number.isInteger(parsedYear) && parsedYear >= 2016 ? parsedYear : null;
+
+  const rawSort = layoutEl?.dataset?.initialSort;
+  const initialSort = isValidClipSortOption(rawSort) ? rawSort : "views_desc";
+
+  registerClipsFiltersStore(Alpine, {
+    storeName: "clipsFilters",
+    changeEvent: "clips-filter-changed",
+    defaultOpenDesktop: true,
+    initialYear,
+    initialSort,
+    initialHideDuplicates: true,
+    initialRankingOnly: true,
+    initialModerationMode: false,
+    extraParams: {
+      ...(ctxCategoryId ? { category_id: ctxCategoryId } : {}),
+      ...(ctxYear ? { podium_year: ctxYear } : {}),
+    },
+    limit: 24,
+  });
+
+  registerClipPlayerStore(Alpine, "clipPlayer");
+  const clipPodiumStore = registerClipPodiumStore(Alpine, "clipPodium");
+
+  function applyPodiumHtml(html: string) {
+    const wrapper = document.getElementById("ranking-podium-wrapper");
+    if (wrapper) {
+      wrapper.innerHTML = html;
+      initClipPodiumSortables();
+      clipPodiumStore.syncFromDom();
+    }
+  }
+
+  async function renderGuestClipPodium(
+    categoryId: number,
+    year: number,
+    items: LocalClipPodiumPlacement[],
+  ): Promise<boolean> {
+    const res = await fetch("/api/ranking/clips/podium-preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ categoryId, year, items }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error ?? "Error al actualizar el podio local");
+      return false;
+    }
+
+    const html = await res.text();
+    applyPodiumHtml(html);
+    return true;
+  }
+
+  async function hydrateGuestClipPodiumIfNeeded() {
+    const { isAuthenticated, categoryId, year } = getPodiumContext();
+    if (isAuthenticated || !categoryId) return;
+
+    const items = getLocalClipPodiumItems(categoryId, year);
+    if (items.length === 0) return;
+
+    try {
+      await renderGuestClipPodium(categoryId, year, items);
+    } catch (e) {
+      console.error("Error hydrating guest clip podium:", e);
+    }
+  }
+
+  // --- Auto-scroll to Podium Logic ---
+  let isScrollingToPodium = false;
+
+  function handleAutoScrollCheck(e: MouseEvent | TouchEvent | DragEvent) {
+    const clientY =
+      "touches" in e && e.touches.length > 0
+        ? e.touches[0].clientY
+        : (e as MouseEvent).clientY;
+
+    if (clientY === undefined || clientY === null) return;
+
+    const threshold = window.innerHeight * 0.13;
+    if (clientY <= threshold && !isScrollingToPodium) {
+      const podium = document.getElementById("ranking-podium-wrapper");
+      if (podium && podium.getBoundingClientRect().top < -10) {
+        isScrollingToPodium = true;
+        podium.scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(() => {
+          isScrollingToPodium = false;
+        }, 600);
+      }
+    }
+  }
+
+  function startDragScrollMonitor() {
+    window.addEventListener("dragover", handleAutoScrollCheck, {
+      passive: true,
+    });
+    window.addEventListener("touchmove", handleAutoScrollCheck, {
+      passive: true,
+    });
+    window.addEventListener("pointermove", handleAutoScrollCheck, {
+      passive: true,
+    });
+  }
+
+  function stopDragScrollMonitor() {
+    window.removeEventListener("dragover", handleAutoScrollCheck);
+    window.removeEventListener("touchmove", handleAutoScrollCheck);
+    window.removeEventListener("pointermove", handleAutoScrollCheck);
+    isScrollingToPodium = false;
+  }
+
+  function initClipPodiumSortables() {
+    const clipsGrid = document.getElementById("clips-grid");
+    if (clipsGrid) {
+      const existingGridSortable = Sortable.get(clipsGrid);
+      if (existingGridSortable) existingGridSortable.destroy();
+
+      new Sortable(clipsGrid, {
+        group: {
+          name: "ranking-clip-podium-group",
+          pull: "clone",
+          put: false,
+        },
+        sort: false,
+        draggable: ".knk-ranking-clip-card",
+        filter: "button, a, input",
+        preventOnFilter: false,
+        animation: 150,
+        forceFallback: true,
+        ghostClass: "sortable-ghost",
+        chosenClass: "sortable-chosen",
+        dragClass: "sortable-drag",
+        onStart() {
+          startDragScrollMonitor();
+        },
+        onEnd() {
+          stopDragScrollMonitor();
+        },
+      });
+    }
+
+    const dropzones = document.querySelectorAll(".knk-clip-podium-dropzone");
+    dropzones.forEach((dropzone) => {
+      const dropzoneEl = dropzone as HTMLElement;
+      const existing = Sortable.get(dropzoneEl);
+      if (existing) existing.destroy();
+
+      new Sortable(dropzoneEl, {
+        group: {
+          name: "ranking-clip-podium-group",
+          pull: true,
+          put: true,
+        },
+        animation: 150,
+        forceFallback: true,
+        draggable: ".knk-podium-item, .knk-ranking-clip-card",
+        filter: "button, a, input",
+        preventOnFilter: false,
+        ghostClass: "sortable-ghost",
+        chosenClass: "sortable-chosen",
+        dragClass: "sortable-drag",
+        onStart(evt) {
+          startDragScrollMonitor();
+          const fromDropzone = evt.from as HTMLElement;
+          if (fromDropzone.classList.contains("knk-clip-podium-dropzone")) {
+            fromDropzone.classList.add("is-dragging-out");
+          }
+        },
+        onEnd(evt) {
+          stopDragScrollMonitor();
+          const fromDropzone = evt.from as HTMLElement;
+          fromDropzone.classList.remove("is-dragging-out");
+        },
+        onAdd(evt) {
+          const itemEl = evt.item;
+          const clipId = itemEl.dataset.dbClipId;
+          const targetRank = dropzoneEl.dataset.rank;
+          const categoryId = dropzoneEl.dataset.categoryId;
+          const year = dropzoneEl.dataset.year;
+
+          Array.from(dropzoneEl.children).forEach((child) => {
+            if (child !== itemEl) {
+              (child as HTMLElement).style.display = "none";
+            }
+          });
+
+          if (clipId && targetRank && categoryId && year) {
+            (window as any).handleClipPodiumDrop(
+              Number(clipId),
+              Number(targetRank),
+              Number(categoryId),
+              Number(year),
+            );
+          }
+        },
+      });
+    });
+  }
+
+  document.body.addEventListener("htmx:afterSwap", () => {
+    setTimeout(initClipPodiumSortables, 30);
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      clipPodiumStore.syncFromDom();
+      setTimeout(initClipPodiumSortables, 50);
+      void hydrateGuestClipPodiumIfNeeded();
+    });
+  } else {
+    clipPodiumStore.syncFromDom();
+    setTimeout(initClipPodiumSortables, 50);
+    void hydrateGuestClipPodiumIfNeeded();
+  }
+
+  async function postAuthenticatedClipPodium(
+    payload: Record<string, unknown>,
+    fallbackError: string,
+  ) {
+    const res = await fetch("/api/ranking/clips/podium", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.status === 401) {
+      window.location.href = "/auth/session-expired";
+      return;
+    }
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error ?? fallbackError);
+      return;
+    }
+
+    const html = await res.text();
+    applyPodiumHtml(html);
+  }
+
+  (window as any).handleClipPodiumDrop = async (
+    clipId: number,
+    rank: number,
+    categoryId: number,
+    year: number,
+  ) => {
+    const { isAuthenticated } = getPodiumContext();
+
+    try {
+      if (isAuthenticated) {
+        await postAuthenticatedClipPodium(
+          { action: "assign", clipId, rank, categoryId, year },
+          "Error al actualizar el podio de clips",
+        );
+      } else {
+        const items = assignLocalClipPodium(categoryId, year, clipId, rank);
+        await renderGuestClipPodium(categoryId, year, items);
+      }
+    } catch (e) {
+      console.error("Error updating clip podium:", e);
+    }
+  };
+
+  (window as any).removeClipPodium = async (
+    rank: number,
+    categoryId: number,
+    year: number,
+  ) => {
+    const { isAuthenticated } = getPodiumContext();
+
+    try {
+      if (isAuthenticated) {
+        await postAuthenticatedClipPodium(
+          { action: "remove", rank, categoryId, year },
+          "Error al quitar el clip del podio",
+        );
+      } else {
+        const items = removeLocalClipPodium(categoryId, year, rank);
+        await renderGuestClipPodium(categoryId, year, items);
+      }
+    } catch (e) {
+      console.error("Error removing clip from podium:", e);
+    }
+  };
+
+  (window as any).curateClip = async (
+    clipId: number,
+    curatedState: "auto" | "approved" | "hidden",
+  ) => {
+    try {
+      const res = await fetch("/api/ranking/clips/curate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "set_state",
+          clipId,
+          curatedState,
+        }),
+      });
+
+      if (res.status === 401) {
+        window.location.href = "/auth/session-expired";
+        return;
+      }
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error ?? "No se pudo actualizar el estado del clip");
+        return;
+      }
+
+      const playerStore = Alpine.store("clipPlayer") as any;
+      if (playerStore?.clip?.dbClipId === clipId) {
+        playerStore.clip = { ...playerStore.clip, curatedState };
+      }
+
+      window.document.body.dispatchEvent(
+        new CustomEvent("clips-filter-changed"),
+      );
+    } catch (e) {
+      console.error("Error curating clip:", e);
+    }
+  };
+</script>

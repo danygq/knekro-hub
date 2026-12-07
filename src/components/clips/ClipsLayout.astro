@@ -1,0 +1,128 @@
+---
+import FilterToggleButton from "@/components/filters/FilterToggleButton.astro";
+import type { ClipFilterOptions, ClipItem, ClipSortOption } from "@/types";
+import ClipCard from "./ClipCard.astro";
+import ClipFilterPanel from "./ClipFilterPanel.astro";
+import ClipInfiniteScrollSentinel from "./ClipInfiniteScrollSentinel.astro";
+import ClipPlayerModal from "./ClipPlayerModal.astro";
+import ClipSearch from "./ClipSearch.astro";
+import ClipSortDropdown from "./ClipSortDropdown.astro";
+
+interface Props {
+  clips: ClipItem[];
+  totalClips: number;
+  filterOptions: ClipFilterOptions;
+  initialYear?: number | null;
+  initialMonth?: number | null;
+  initialGameIds?: number[];
+  initialQuery?: string;
+  initialSort?: ClipSortOption;
+  initialHideDuplicates?: boolean;
+  initialRankingOnly?: boolean;
+}
+
+const {
+  clips,
+  totalClips,
+  filterOptions,
+  initialYear = 2026,
+  initialMonth = null,
+  initialGameIds = [],
+  initialQuery = "",
+  initialSort = "views_desc",
+  initialHideDuplicates = true,
+  initialRankingOnly = false,
+} = Astro.props;
+
+const storeName = "clipsFilters";
+const storeExpr = `$store.${storeName}`;
+---
+
+<div
+  id="clips-layout"
+  class="knk-filter-layout"
+  :class={`{ 'filters-off': !${storeExpr}?.menuOpen }`}
+  x-data
+  x-init={`${storeExpr}?.syncViewport?.()`}
+  data-initial-year={initialYear != null ? String(initialYear) : ""}
+  data-initial-month={initialMonth != null ? String(initialMonth) : ""}
+  data-initial-games={initialGameIds.join(",")}
+  data-initial-query={initialQuery}
+  data-initial-sort={initialSort}
+  data-initial-hide-dup={initialHideDuplicates ? "1" : "0"}
+  data-initial-ranking-only={initialRankingOnly ? "1" : "0"}
+>
+  <ClipFilterPanel
+    storeName={storeName}
+    filterOptions={filterOptions}
+    initialYear={initialYear}
+    initialMonth={initialMonth}
+    initialGameIds={initialGameIds}
+    initialRankingOnly={initialRankingOnly}
+    initialHideDuplicates={initialHideDuplicates}
+  />
+
+  <div class="knk-filter-layout-content min-w-0">
+    <div class="mb-6 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+      <ClipSearch storeName={storeName} />
+      <div class="flex items-center gap-2 shrink-0">
+        <ClipSortDropdown initialSort={initialSort} storeName={storeName} />
+        <FilterToggleButton
+          storeName={storeName}
+          id="clips-toggle-filters"
+          countId="clips-filter-count"
+        />
+      </div>
+    </div>
+
+    <p
+      id="clips-result-count"
+      class="text-xs text-(--knk-text-faint) mb-4"
+      aria-live="polite"
+    >
+      Mostrando&nbsp;
+      <span
+        id="clips-visible-count"
+        class="font-medium text-(--knk-text-muted) tabular-nums"
+      >
+        {clips.length}
+      </span>
+      &nbsp;de&nbsp;
+      <span
+        id="clips-total-count"
+        class="font-medium text-(--knk-text-muted) tabular-nums"
+      >
+        {totalClips}
+      </span>
+      &nbsp;clips
+    </p>
+
+    <div
+      id="clips-grid"
+      x-data
+      class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
+    >
+      {clips.map((clip, index) => (
+        <ClipCard clip={clip} loading={index < 6 ? "eager" : "lazy"} />
+      ))}
+
+      {totalClips > clips.length && (
+        <ClipInfiniteScrollSentinel
+          offset={clips.length}
+          limit={24}
+          storeName={storeName}
+        />
+      )}
+    </div>
+
+    <p
+      id="clips-no-results"
+      hidden={totalClips > 0}
+      class="text-sm text-(--knk-text-muted) mt-4"
+    >
+      No hay clips que coincidan con la búsqueda o los filtros.
+    </p>
+  </div>
+</div>
+
+<ClipPlayerModal />

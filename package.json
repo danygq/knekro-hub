@@ -17,6 +17,9 @@
     "games:sync-covers": "node scripts/sync-covers.ts",
     "games:sync-steam": "node scripts/sync-with-steam.ts",
     "games:sync-tags": "node scripts/sync-with-steam.ts",
+    "clips:inspect": "node scripts/inspect-clips.ts",
+    "clips:sync": "node scripts/sync-clips.ts --incremental",
+    "clips:backfill": "node scripts/sync-clips.ts --backfill",
     "format": "prettier --write \"**/*.{js,ts,jsx,tsx,cjs,cts,mjs,mts,json,vue,astro,md,css,yaml,yml}\"",
     "prepare": "husky"
   },

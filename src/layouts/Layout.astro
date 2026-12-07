@@ -129,6 +129,16 @@ const pageTitle = title
                 Directos
               </a>
               <a
+                href="/clips"
+                class={`text-sm font-medium pb-0.75 border-b-2 transition-colors ${
+                  currentPath.startsWith("/clips")
+                    ? "border-(--knk-primary) text-(--knk-text)"
+                    : "border-transparent text-(--knk-text-muted) hover:text-(--knk-text) hover:border-(--knk-line-strong)"
+                }`}
+              >
+                Clips
+              </a>
+              <a
                 href="/ranking"
                 class={`text-sm font-medium pb-0.75 border-b-2 transition-colors ${
                   currentPath.startsWith("/ranking")
@@ -204,6 +214,17 @@ const pageTitle = title
             <span>Directos</span>
           </a>
           <a
+            href="/clips"
+            @click="mobileMenuOpen = false"
+            class={`flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
+              currentPath.startsWith("/clips")
+                ? "bg-(--knk-surface) text-(--knk-primary) border-l-2 border-(--knk-primary)"
+                : "text-(--knk-text-muted) hover:text-(--knk-text) hover:bg-(--knk-surface)"
+            }`}
+          >
+            <span>Clips</span>
+          </a>
+          <a
             href="/ranking"
             @click="mobileMenuOpen = false"
             class={`flex items-center justify-between px-3 py-2 text-sm font-medium transition-colors ${
@@ -245,6 +266,9 @@ const pageTitle = title
             </a>
             <a href="/games" class="hover:text-(--knk-text) transition-colors">
               Juegos
+            </a>
+            <a href="/clips" class="hover:text-(--knk-text) transition-colors">
+              Clips
             </a>
             <a
               href="/ranking"

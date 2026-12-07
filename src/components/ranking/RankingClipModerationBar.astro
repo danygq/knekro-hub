@@ -1,0 +1,80 @@
+---
+import { Plus, ShieldCheck } from "@lucide/astro";
+---
+
+<div
+  class="mb-8 p-4 border border-(--knk-line) bg-(--knk-surface) knk-notch"
+  x-data="{
+    clipInput: '',
+    submitting: false,
+    feedback: '',
+    isError: false,
+    async submitImport() {
+      const value = this.clipInput.trim();
+      if (!value || this.submitting) return;
+      this.submitting = true;
+      this.feedback = '';
+      this.isError = false;
+      try {
+        const res = await fetch('/api/ranking/clips/curate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'import', clipInput: value }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          this.isError = true;
+          this.feedback = data.error || 'No se pudo importar el clip.';
+          return;
+        }
+        this.clipInput = '';
+        this.feedback = data.title ? `Importado y aprobado: ${data.title}` : 'Clip importado y aprobado.';
+        window.document.body.dispatchEvent(new CustomEvent('clips-filter-changed'));
+      } catch {
+        this.isError = true;
+        this.feedback = 'Error de red al importar el clip.';
+      } finally {
+        this.submitting = false;
+      }
+    }
+  }"
+>
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex items-center gap-2 text-xs font-medium text-(--knk-text-muted)">
+      <ShieldCheck class="size-4 text-(--knk-primary) shrink-0" />
+      <span>
+        Moderación: pega una URL o ID de clip de Twitch para importarlo y
+        aprobarlo directamente como candidato.
+      </span>
+    </div>
+
+    <form
+      @submit.prevent="submitImport()"
+      class="flex items-center gap-2 w-full sm:w-auto sm:min-w-88"
+    >
+      <input
+        type="text"
+        x-model="clipInput"
+        placeholder="https://clips.twitch.tv/... o ID"
+        autocomplete="off"
+        class="knk-notch-sm flex-1 min-w-0 px-3 py-1.5 text-xs sm:text-sm bg-(--knk-surface-2) text-(--knk-text) border border-(--knk-line) hover:border-(--knk-line-strong) focus:outline-none focus:border-(--knk-primary)"
+      />
+      <button
+        type="submit"
+        :disabled="submitting || !clipInput.trim()"
+        class="knk-notch-sm inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium shrink-0 bg-(--knk-primary) text-(--knk-primary-text) hover:bg-(--knk-primary-hover) disabled:opacity-50 transition-colors cursor-pointer"
+      >
+        <Plus class="size-3.5" />
+        <span x-text="submitting ? 'Importando…' : 'Importar'"></span>
+      </button>
+    </form>
+  </div>
+
+  <p
+    x-show="feedback"
+    x-cloak
+    x-text="feedback"
+    :class="isError ? 'text-(--knk-danger-text)' : 'text-(--knk-success-text)'"
+    class="mt-2 text-xs"
+  ></p>
+</div>

@@ -1,0 +1,202 @@
+---
+import ClipFilterPanel from "@/components/clips/ClipFilterPanel.astro";
+import ClipInfiniteScrollSentinel from "@/components/clips/ClipInfiniteScrollSentinel.astro";
+import ClipPlayerModal from "@/components/clips/ClipPlayerModal.astro";
+import ClipSearch from "@/components/clips/ClipSearch.astro";
+import ClipSortDropdown from "@/components/clips/ClipSortDropdown.astro";
+import FilterToggleButton from "@/components/filters/FilterToggleButton.astro";
+import RankingBackButton from "@/components/ranking/RankingBackButton.astro";
+import RankingClipCard from "@/components/ranking/RankingClipCard.astro";
+import RankingClipModerationBar from "@/components/ranking/RankingClipModerationBar.astro";
+import RankingClipPodium from "@/components/ranking/RankingClipPodium.astro";
+import RankingClipPodiumScript from "@/components/ranking/RankingClipPodiumScript.astro";
+import Layout from "@/layouts/Layout.astro";
+import { loadClipRankingPageData } from "@/lib/rankingClips";
+import { userHasAnyRole } from "@/lib/roles";
+import "@/styles/pages/ranking.css";
+import { Info } from "@lucide/astro";
+
+const dbClient = Astro.locals.supabase;
+const user = Astro.locals.user;
+
+const [pageData, canModerate] = await Promise.all([
+  loadClipRankingPageData(dbClient, {
+    slug: "clips",
+    year: 2026,
+    userId: user?.id,
+  }),
+  user
+    ? userHasAnyRole(dbClient, user.id, ["owner", "manager"])
+    : Promise.resolve(false),
+]);
+
+if (!pageData) {
+  return Astro.redirect("/ranking");
+}
+
+const { category, year, podiumItems, initialClips, totalClips, filterOptions } =
+  pageData;
+const storeName = "clipsFilters";
+const visibleCount = Math.min(totalClips, initialClips.length);
+---
+
+<Layout
+  user={user}
+  title={`Ranking ${category.name} ${year}`}
+  description={`Votación y ranking de ${category.name} ${year} en Knekro Hub.`}
+>
+  <div class="ranking-section-content">
+    <!-- Top Navigation & Header -->
+    <div class="mb-8">
+      <div class="mb-4">
+        <RankingBackButton href="/ranking" label="Volver a rankings" />
+      </div>
+
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p class="knk-eyebrow mb-1">Premios {year}</p>
+          <h1 class="font-(--font-display) text-3xl sm:text-4xl tracking-tight text-balance text-white">
+            {category.name}
+          </h1>
+          {category.description && (
+            <p class="mt-2 text-sm text-(--knk-text-muted) max-w-xl leading-relaxed">
+              {category.description}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {!user && (
+        <div class="mt-4 inline-flex items-start sm:items-center gap-2.5 px-3.5 py-2.5 text-xs text-(--knk-text-muted) bg-(--knk-surface) border border-(--knk-line) knk-notch-sm">
+          <Info class="size-4 shrink-0 text-(--knk-primary) mt-0.5 sm:mt-0" />
+          <span>
+            Modo invitado: este podio se guarda en este navegador. Inicia sesión
+            con Twitch para guardarlo en tu cuenta.
+          </span>
+        </div>
+      )}
+    </div>
+
+    <!-- Podium -->
+    <div
+      id="ranking-podium-wrapper"
+      data-authenticated={user ? "true" : "false"}
+      data-category-id={category.id}
+      data-year={year}
+    >
+      <RankingClipPodium
+        categoryId={category.id}
+        year={year}
+        podiumItems={podiumItems}
+      />
+    </div>
+
+    {canModerate && <RankingClipModerationBar />}
+
+    <!-- Divider -->
+    <hr class="border-(--knk-line) my-10" />
+
+    <!-- Search, Filters & Clip Pool Section -->
+    <section class="mb-12">
+      <div
+        id="clips-layout"
+        class="knk-filter-layout"
+        :class={`{ 'filters-off': !$store.${storeName}?.menuOpen }`}
+        x-data
+        x-init={`$store.${storeName}?.syncViewport?.()`}
+        data-initial-year={String(year)}
+        data-initial-sort="views_desc"
+      >
+        <ClipFilterPanel
+          storeName={storeName}
+          filterOptions={filterOptions}
+          initialYear={year}
+          showSelectionToggles={false}
+          showModerationMode={canModerate}
+        />
+
+        <div class="knk-filter-layout-content min-w-0">
+          <div class="mb-6 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+            <ClipSearch
+              storeName={storeName}
+              endpoint="/api/ranking/clips/search"
+            />
+            <div class="flex items-center gap-2 shrink-0">
+              <ClipSortDropdown
+                initialSort="views_desc"
+                storeName={storeName}
+              />
+              <FilterToggleButton
+                storeName={storeName}
+                id="clips-toggle-filters"
+                countId="clips-filter-count"
+              />
+            </div>
+          </div>
+
+          <p
+            id="clips-result-count"
+            class="text-xs text-(--knk-text-faint) mb-4"
+            aria-live="polite"
+          >
+            Mostrando&nbsp;
+            <span
+              id="clips-visible-count"
+              class="font-medium text-(--knk-text-muted) tabular-nums"
+            >
+              {visibleCount}
+            </span>
+            &nbsp;de&nbsp;
+            <span
+              id="clips-total-count"
+              class="font-medium text-(--knk-text-muted) tabular-nums"
+            >
+              {totalClips}
+            </span>
+            &nbsp;candidatos
+          </p>
+
+          <div
+            id="clips-grid"
+            x-data
+            class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
+          >
+            {initialClips.map((clip, index) => (
+              <RankingClipCard
+                clip={clip}
+                categoryId={category.id}
+                year={year}
+                canModerate={canModerate}
+                loading={index < 6 ? "eager" : "lazy"}
+              />
+            ))}
+
+            {totalClips > initialClips.length && (
+              <ClipInfiniteScrollSentinel
+                offset={initialClips.length}
+                limit={24}
+                storeName={storeName}
+                endpoint="/api/ranking/clips/search"
+              />
+            )}
+          </div>
+
+          <p
+            id="clips-no-results"
+            hidden={totalClips > 0}
+            class="text-sm text-(--knk-text-muted) mt-4"
+          >
+            No hay clips candidatos que coincidan con la búsqueda o los filtros.
+          </p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <ClipPlayerModal
+    rankingCategoryId={category.id}
+    rankingYear={year}
+    canModerate={canModerate}
+  />
+  <RankingClipPodiumScript />
+</Layout>

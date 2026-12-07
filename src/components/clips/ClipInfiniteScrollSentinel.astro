@@ -1,0 +1,35 @@
+---
+import Spinner from "@/components/Spinner.astro";
+
+interface Props {
+  offset: number;
+  limit?: number;
+  storeName?: string;
+  endpoint?: string;
+}
+
+const {
+  offset,
+  limit = 24,
+  storeName = "clipsFilters",
+  endpoint = "/api/clips/search",
+} = Astro.props;
+const storeExpr = `$store.${storeName}`;
+---
+
+<div
+  id="clips-infinite-sentinel"
+  class="col-span-full w-full flex items-center justify-center py-8"
+  x-data
+  x-init={`if (${storeExpr}) ${storeExpr}.offset = ${offset}`}
+  hx-get={endpoint}
+  hx-trigger="revealed, loadMoreClips"
+  hx-swap="outerHTML"
+  hx-sync="this:replace"
+  hx-vals={`js:{ ...(window.Alpine?.store('${storeName}')?.toQueryParams?.({ offset: ${offset}, limit: ${limit} }) ?? { offset: ${offset}, limit: ${limit} }) }`}
+>
+  <div class="inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-(--knk-surface) border border-(--knk-line) text-xs font-medium text-(--knk-text-muted)">
+    <Spinner class="w-4 h-4 text-(--knk-primary)" />
+    <span>Cargando más clips…</span>
+  </div>
+</div>
