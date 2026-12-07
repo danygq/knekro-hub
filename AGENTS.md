@@ -27,6 +27,13 @@ inquiries:
   `memory_save` or `memory_lesson_save` upon completion.
 - Review and apply any other task-specific skills located in `.agents/skills/`.
 
+## External docs lookup (token-efficient)
+
+Only query external doc MCPs when an API, config option, or version-specific behavior is uncertain (skip for trivial edits or patterns already documented in `docs/`):
+
+- **Astro** → use the official `astro-docs` MCP.
+- **Other libraries** (Alpine.js, HTMX, Tailwind CSS v4, SortableJS, `@supabase/*`, `@lucide/astro`) → check the exact installed version in `package.json` first, then query **Context7** for that version.
+
 ## Golden rules
 
 - **Do not connect/create a database or new Supabase project.** Supabase already exists and is managed externally; env
