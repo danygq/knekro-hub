@@ -28,21 +28,24 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --prod --ignore-scripts
 
       - name: Sync Twitch clips
         env:
@@ -51,10 +54,12 @@ jobs:
           TWITCH_BROADCASTER_ID: ${{ secrets.TWITCH_BROADCASTER_ID }}
           PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SYNC_MODE: ${{ inputs.mode }}
+          SYNC_YEAR: ${{ inputs.year }}
         run: |
-          if [ "${{ inputs.mode }}" = "backfill" ]; then
-            if [ -n "${{ inputs.year }}" ]; then
-              node scripts/sync-clips.ts --backfill --year "${{ inputs.year }}"
+          if [ "$SYNC_MODE" = "backfill" ]; then
+            if [ -n "$SYNC_YEAR" ]; then
+              node scripts/sync-clips.ts --backfill --year "$SYNC_YEAR"
             else
               node scripts/sync-clips.ts --backfill
             fi
