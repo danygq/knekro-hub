@@ -1,7 +1,7 @@
 ---
 module: agent-protocol
 owner_area: repo-wide
-last_verified_against_commit: d660525
+last_verified_against_commit: 1ccbd29
 depends_on: [agent-onboarding, architecture]
 ---
 
@@ -179,6 +179,27 @@ verified, linking to any relevant issue.
 - **Link Related Issues:** Use GitHub keywords (`Closes #<id>`, `Fixes #<id>`) in the PR description to automatically
   close the issue on merge.
 - **Verification First:** Always verify changes locally (`pnpm run build` and route checks) before opening or merging.
+- **Docs Freshness Gate:** Before opening a PR, run the Pre-PR Docs Freshness Check below against `git diff main...HEAD --name-only` and update only the affected docs if contracts, routes, schema, or pipelines changed.
+
+### Pre-PR Docs Freshness Check
+
+Run before opening a PR so documentation stays aligned without adding churn to unrelated PRs:
+
+1. **Inspect changed paths:** run `git diff main...HEAD --name-only`.
+2. **Map changed paths to docs:**
+
+| Changed paths                                                                                                     | Check & update (only if contracts/behavior changed)                                                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/pages/`, `src/components/filters/`, `src/lib/*-store.ts`, `src/styles/`                                      | [`docs/modules/routing-ui.md`](modules/routing-ui.md)                                                                                                                 |
+| `src/pages/api/auth/`, `src/pages/auth/`, `src/middleware.ts`, `src/lib/createSupabaseServerClient.ts`            | [`docs/modules/auth.md`](modules/auth.md)                                                                                                                             |
+| DB tables, triggers, `src/lib/db-client.ts`, `src/lib/supabase-admin.ts`, env vars                                | [`docs/modules/data-layer.md`](modules/data-layer.md)                                                                                                                 |
+| Postgres RPC calls or signatures (`src/lib/games.ts`, `src/lib/streams.ts`, `src/lib/clips.ts`)                   | [`docs/modules/data-layer-rpcs.md`](modules/data-layer-rpcs.md)                                                                                                       |
+| `src/pages/ranking/`, `src/pages/api/ranking/`, `src/lib/ranking*.ts`                                             | [`docs/modules/rankings.md`](modules/rankings.md)                                                                                                                     |
+| `src/pages/api/webhooks/`, `src/lib/twitch/`, `src/lib/{covers,igdb,steam*}.ts`, `scripts/`, `.github/workflows/` | [`docs/modules/integrations.md`](modules/integrations.md)                                                                                                             |
+| New modules/routes, dependency/stack bumps, or cross-cutting invariants                                           | [`ARCHITECTURE.md`](../ARCHITECTURE.md), [`AGENTS.md`](../AGENTS.md), [`PITFALLS.md`](PITFALLS.md), [`DOC_COVERAGE.md`](DOC_COVERAGE.md), [`README.md`](../README.md) |
+
+- **When to skip:** Skip doc edits for visual/CSS tweaks, Spanish UI copy adjustments, bug fixes, or internal refactors that do not change routes, public contracts, Alpine/HTMX event wiring, DB schema/RPCs, or external integrations.
+- **When docs change:** Update only the affected files, bump `last_verified_against_commit` to the latest base commit hash (or re-verify after merge), verify relative markdown links resolve, and include the doc update in the same PR (or split a `docs/…` PR only if the doc rewrite is large).
 
 ### Standard PR Template
 
@@ -204,6 +225,7 @@ Bulleted notes on local verification performed (NO checkboxes):
 - Ran `pnpm run build` — verified SSR build succeeds with zero type/bundling errors.
 - Loaded affected routes (`/games`, `/auth/callback`, etc.) and confirmed expected behavior.
 - Verified error handling and edge cases (e.g., expired sessions, missing params).
+- Ran the Pre-PR Docs Freshness Check against `git diff main...HEAD --name-only` (updated affected docs, or skipped as no documented contract changed).
 
 ### Related Issues
 

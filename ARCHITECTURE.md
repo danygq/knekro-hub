@@ -1,7 +1,7 @@
 ---
 module: architecture
 owner_area: repo-wide
-last_verified_against_commit: 777eaad
+last_verified_against_commit: 1ccbd29
 depends_on: [AGENTS.md, docs/INDEX.md]
 ---
 
@@ -51,6 +51,8 @@ flowchart TD
 | `pages/api/games/status.astro`    | POST game statuses update (`status_ids[]`, min 1) for owners/managers with append-only audit logging in `audit_logs`, return server-rendered `GameStatusEditor` (HTMX outerHTML swap)                                                                                                                                                                 | `Astro.locals`, `lib/games`                                                              | `GameStatusEditor` popover form (HTMX)                                    |
 | `pages/api/games/name.astro`      | POST game name update for owners/managers, return server-rendered `GameNameEditor` (HTMX outerHTML swap)                                                                                                                                                                                                                                              | `Astro.locals`, `lib/games`, `lib/roles`                                                 | `GameNameEditor` popover form (HTMX)                                      |
 | `pages/api/games/cover.astro`     | POST game cover URL update/clear for owners/managers, return server-rendered `GameCoverEditor` (HTMX outerHTML swap)                                                                                                                                                                                                                                  | `Astro.locals`, `lib/games`, `lib/roles`                                                 | `GameCoverEditor` popover form (HTMX)                                     |
+| `pages/api/webhooks/twitch.ts`    | Twitch EventSub webhook receiver (`stream.online`, `channel.update`, `stream.offline`), HMAC-SHA256 verification, lazy VOD resolution, and game reconciliation (see `docs/modules/integrations.md`)                                                                                                                                                   | `lib/supabase-admin`, `lib/twitch/*`, `lib/time`                                         | Twitch EventSub                                                           |
+| `lib/twitch/*` & `lib/covers.ts`  | Twitch Helix API (`helix.ts`, `vods.ts`, `clips.ts`), signature verification (`verify-signature.ts`), game reconciliation (`reconcile-game.ts`), cover fallback (`covers.ts`, `igdb.ts`, `steamgriddb.ts`), and Steam tags (`steam-tags.ts`)                                                                                                          | `supabase-admin`, `time`, external APIs                                                  | `api/webhooks/twitch.ts`, `scripts/*`, `lib/games`, `lib/rankingClips`    |
 | `lib/db-client.ts`                | Per-request SSR database client with placeholder fallback. Browser client retained for non-vote direct reads.                                                                                                                                                                                                                                         | `@supabase/ssr`, `@supabase/supabase-js`                                                 | all pages, client scripts                                                 |
 | `lib/games.ts`                    | Server-side `/games` & `/` loader: `loadGameStatuses`, `loadTags`, `loadGameFilterOptions`, `parseIdList`, `normalizeGameStatuses`, `fetchGames`, `loadRecentGames`, `loadGameById`, `updateGameStatusesWithAudit`, `authorizeGameEditorRequest`, `updateGameName`, `updateGameCoverUrl`; `formatAvg` helper                                          | `types`, `@supabase/supabase-js`                                                         | `pages/index.astro`, `pages/games.astro`, `lib/ranking.ts`, `api/games/*` |
 | `lib/filters-store.ts`            | Decoupled client-side Alpine store factory `registerGameFiltersStore` managing search query, sort, status/tag include & exclude filters, drawer state, and `toQueryParams` serialization                                                                                                                                                              | `types`, `alpinejs`                                                                      | `pages/games.astro`, `RankingPodiumScript.astro`                          |
@@ -110,9 +112,9 @@ flowchart TD
 
 ## Risks / tech debt (by blast radius)
 
-| Rank | Issue                                      | Impact                   |
-| ---- | ------------------------------------------ | ------------------------ |
-| 1    | No automated test suite, near-empty README | Low automated safety net |
+| Rank | Issue                   | Impact                   |
+| ---- | ----------------------- | ------------------------ |
+| 1    | No automated test suite | Low automated safety net |
 
 ## Dependency freshness
 
