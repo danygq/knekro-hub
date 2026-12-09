@@ -1,31 +1,17 @@
 ---
 module: agent-onboarding
 owner_area: repo-wide
-last_verified_against_commit: 777eaad
+last_verified_against_commit: 1ccbd29
 depends_on: [ARCHITECTURE.md, docs/INDEX.md]
 ---
 
 # AGENTS.md — read this first
 
-Onboarding contract for any AI agent working in `knekro-hub`. Load this + `ARCHITECTURE.md` before editing. Always
-review the [`.agents/skills/`](.agents/skills/) directory (e.g. [`agentmemory.md`](.agents/skills/agentmemory.md)) for
-local protocols and tools whenever handling inquiries or tasks. For deep dives, grep `docs/` front-matter (`module`,
-`depends_on`) and pull only the 1–2 files you need — do not load the whole doc set.
+Onboarding contract for any AI agent working in `knekro-hub`. Load this + `ARCHITECTURE.md` before editing. For deep dives, grep `docs/` front-matter (`module`, `depends_on`) and pull only the 1–2 files you need — do not load the whole doc set.
 
 ## What this repo is
 
-Astro SSR site (a "hub") for the Twitch streamer **Knekro**: a library of games played on stream + a separate **GOTY**
-awards section. Supabase = data + auth. Vercel = deploy. See `ARCHITECTURE.md`.
-
-## Agent Skills & Local Protocols (`.agents/skills/`)
-
-Always inspect the [`.agents/skills/`](.agents/skills/) folder before executing tasks or responding to repository
-inquiries:
-
-- **[`agentmemory.md`](.agents/skills/agentmemory.md)**: Lifecycle skill for token-efficient memory using the
-  `agentmemory` MCP server. Always perform `memory_recall` at task/session start and persist learnings/decisions with
-  `memory_save` or `memory_lesson_save` upon completion.
-- Review and apply any other task-specific skills located in `.agents/skills/`.
+Astro SSR site (a "hub") for the Twitch streamer **Knekro**: a library of games played on stream, a Twitch clips archive, stream calendar/timelines, and a **Rankings / GOTY** awards section. Supabase = data + auth. Vercel = deploy. See `ARCHITECTURE.md`.
 
 ## External docs lookup (token-efficient)
 
@@ -45,10 +31,11 @@ Only query external doc MCPs when an API, config option, or version-specific beh
 - **Branch/commit naming:** use `docs/…`, `feat/…`, `fix/…`. **Do not use `v0/…`.** Follow conventions in [
   `docs/AGENT_PROTOCOL.md`](docs/AGENT_PROTOCOL.md).
 - **No new deps without reason.** Check `package.json` first; the stack is deliberately small.
-- **Don't hallucinate schema.** Confirmed tables are documented in `docs/modules/data-layer.md` (`streams`,
+- **Don't hallucinate schema.** Confirmed tables are documented in [`docs/modules/data-layer.md`](docs/modules/data-layer.md) (and RPC definitions in [`docs/modules/data-layer-rpcs.md`](docs/modules/data-layer-rpcs.md)): `streams`,
   `twitch_channel_update`, `game_status`, `games`, `games_statuses`, `games_user_votes`, `tags`, `games_tags`, `roles`,
-  `user_roles`, `audit_logs`, `ranking_categories`, `ranking_items`, `clips`, `ranking_clip_items`). Anything else is inferred — verify against Supabase before
+  `user_roles`, `audit_logs`, `ranking_categories`, `ranking_items`, `clips`, `ranking_clip_items`. Anything else is inferred — verify against Supabase before
   relying on it. Mark unknowns "unclear — needs confirmation".
+- **Check cross-cutting traps.** Review [`docs/PITFALLS.md`](docs/PITFALLS.md) before modifying timestamps, triggers, HTMX/Alpine stores, clips, or Node-shared `src/lib/` helpers.
 
 ## Development workflow
 
@@ -63,7 +50,7 @@ assessment, while simple fixes can be implemented directly.
 | Topic      | Rule                                                                                                                                                                                                      |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Language   | TypeScript, `.astro` components                                                                                                                                                                           |
-| Imports    | Relative paths (no tsconfig/aliases)                                                                                                                                                                      |
+| Imports    | `@/*` alias (`./src/*` via `tsconfig.json`) for Astro/app code; modules shared with Node-executed `scripts/*.ts` must use explicit relative `.ts` extensions (`./igdb.ts`, `../time.ts`)                  |
 | Styling    | Tailwind v4 utilities + all CSS in `src/styles/` (single folder: `global.css` entry importing `tokens.css`/`base.css`/`utilities.css`; per-page files in `src/styles/pages/*.css`). No `tailwind.config`. |
 | UI copy    | Spanish (`lang="es"`)                                                                                                                                                                                     |
 | Icons      | Prefer `@lucide/astro` components (e.g. `<Search class="size-4" />`); use inline SVG only for brand assets (`TwitchLogo.astro`)                                                                           |
@@ -103,4 +90,4 @@ Docs are snapshots pinned to `last_verified_against_commit` (see `docs/DOC_COVER
 
 ## Open work (status)
 
-`/` is wired to Supabase via `loadHomeStreams` (`get_recent_streams`) and `loadRecentGames` (`get_recent_games`); `/games` is wired to Supabase (`games` + `game_status`) via `lib/games.ts`; `/streams` is wired via `lib/streams.ts`; `/clips` is wired to Supabase (`clips`) via `lib/clips.ts`; `/ranking`, `/ranking/goty`, and `/ranking/clips` are wired to Supabase (`ranking_categories`, `ranking_items`, `ranking_clip_items`) via `lib/ranking.ts` and `lib/rankingClips.ts` (see `docs/modules/rankings.md`).
+`/` is wired to Supabase via `loadHomeStreams` (`get_recent_streams`) and `loadRecentGames` (`get_recent_games_v2`); `/games` is wired to Supabase (`games` + `game_status` + `games_statuses`) via `lib/games.ts`; `/streams` is wired via `lib/streams.ts`; `/clips` is wired to Supabase (`clips`) via `lib/clips.ts`; `/ranking`, `/ranking/goty`, and `/ranking/clips` are wired to Supabase (`ranking_categories`, `ranking_items`, `ranking_clip_items`) via `lib/ranking.ts` and `lib/rankingClips.ts` (see [`docs/modules/rankings.md`](docs/modules/rankings.md)). External webhooks/sync pipelines live in [`docs/modules/integrations.md`](docs/modules/integrations.md).

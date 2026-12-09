@@ -14,7 +14,7 @@ The GOTY awards section is now part of the generalized [**Rankings module**](mod
 ## Routing
 
 - Hub: [`/ranking`](../src/pages/ranking/index.astro)
-- GOTY award track: [`/ranking/goty`](../src/pages/ranking/[slug].astro)
+- GOTY award track: [`/ranking/goty`](../src/pages/ranking/goty.astro)
 - Other tracks: `/ranking/[slug]` (e.g. `/ranking/vuela-alto`)
 - Legacy routes `/goty` and `/goty/[slug]` permanently redirect (HTTP 308) to `/ranking/goty` and `/ranking/[slug]`.
 

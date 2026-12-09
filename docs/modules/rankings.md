@@ -1,7 +1,7 @@
 ---
 module: rankings
 owner_area: product
-last_verified_against_commit: 777eaad
+last_verified_against_commit: 1ccbd29
 depends_on: [data-layer, query-optimization, routing-ui]
 ---
 
