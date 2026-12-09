@@ -76,16 +76,10 @@ No test suite exists. Verify changes by building + loading the affected route.
 
 ## Docs freshness (checklist — do this before finishing any change)
 
-Docs are snapshots pinned to `last_verified_against_commit` (see `docs/DOC_COVERAGE.md`). Keep them in sync:
+Docs are snapshots pinned to `last_verified_against_commit` (see [`docs/DOC_COVERAGE.md`](docs/DOC_COVERAGE.md)). Follow the **Pre-PR Docs Freshness Check** in [`docs/AGENT_PROTOCOL.md`](docs/AGENT_PROTOCOL.md) (Part 4) as the single source of truth for path-to-doc triggers and skip rules:
 
-- Did the change touch a documented area? (routes/pages, `Layout`, components, theming/`src/styles`, Supabase
-  clients/env, auth flow, DB tables/queries, or new libs/modules) → check the matching file in `docs/` +
-  `ARCHITECTURE.md` +
-  `AGENTS.md`.
-- If yes: update the doc + **propose a `docs/…` branch** with the suggested changes; don't silently ship doc drift.
-- Bump `last_verified_against_commit` in any doc you re-verify to the current `HEAD` commit hash.
-- If the change was small/self-contained, include the doc edit in the same branch; otherwise split `docs/…` from the
-  feature branch.
+- Run `git diff main...HEAD --name-only` before opening a PR; skip doc edits for purely visual/copy/internal bug fixes, and update only affected docs when routes, contracts, schema/RPCs, or integrations change.
+- Bump `last_verified_against_commit` in any doc you re-verify to the current base commit hash (include small doc edits in the same PR, or split a `docs/…` branch for large rewrites).
 - Never claim a schema/table as confirmed unless it appears in live queries (rule: don't hallucinate schema).
 
 ## Open work (status)
