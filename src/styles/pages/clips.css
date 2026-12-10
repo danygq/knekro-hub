@@ -41,3 +41,9 @@
   color: var(--knk-primary-text) !important;
   font-weight: 600;
 }
+
+/* Defer rendering of below-the-fold clip cards without delaying LCP */
+#clips-grid > .knk-clip-card:nth-child(n + 7) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 340px;
+}

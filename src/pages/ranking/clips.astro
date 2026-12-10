@@ -47,6 +47,12 @@ const visibleCount = Math.min(totalClips, initialClips.length);
   title={`Ranking ${category.name} ${year}`}
   description={`Votación y ranking de ${category.name} ${year} en Knekro Hub.`}
 >
+  <link
+    slot="head"
+    rel="preconnect"
+    href="https://static-cdn.jtvnw.net"
+    crossorigin
+  />
   <div class="ranking-section-content">
     <!-- Top Navigation & Header -->
     <div class="mb-8">
@@ -169,7 +175,8 @@ const visibleCount = Math.min(totalClips, initialClips.length);
                 categoryId={category.id}
                 year={year}
                 canModerate={canModerate}
-                loading={index < 6 ? "eager" : "lazy"}
+                loading={index < 4 ? "eager" : "lazy"}
+                fetchpriority={index < 2 ? "high" : undefined}
               />
             ))}
 

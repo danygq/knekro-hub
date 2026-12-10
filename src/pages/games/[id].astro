@@ -53,6 +53,7 @@ const statuses = canEdit ? await loadGameStatuses(dbClient) : [];
   type="article"
 >
   <Fragment slot="head">
+    <link rel="preconnect" href="https://images.igdb.com" crossorigin />
     <script
       type="application/ld+json"
       set:html={JSON.stringify({

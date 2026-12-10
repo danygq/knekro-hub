@@ -1,5 +1,4 @@
 ---
-import Image from "astro/components/Image.astro";
 import type { User } from "@supabase/supabase-js";
 
 interface Props {
@@ -31,10 +30,10 @@ const displayName =
     :class="{ 'ring-2 ring-(--knk-primary)': open }"
   >
     {avatarUrl ? (
-      <Image
-        width={32}
-        height={32}
-        loading={"lazy"}
+      <img
+        width="32"
+        height="32"
+        loading="lazy"
         decoding="async"
         src={avatarUrl}
         alt="Avatar"

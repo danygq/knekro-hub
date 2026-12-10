@@ -36,3 +36,9 @@
 #infinite-scroll-sentinel {
   min-height: 4rem;
 }
+
+/* Defer rendering of below-the-fold game cards without delaying LCP */
+#games-grid > .knk-game-card:nth-child(n + 7) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px auto 446px;
+}

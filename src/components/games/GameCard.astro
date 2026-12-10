@@ -12,9 +12,10 @@ interface Props {
   game: GameDetails | GameDetailPageData | GameCardData;
   loggedIn: boolean;
   loading?: "lazy" | "eager";
+  fetchpriority?: "high" | "low";
 }
 
-const { game, loggedIn, loading = "lazy" } = Astro.props;
+const { game, loggedIn, loading = "lazy", fetchpriority } = Astro.props;
 const {
   name,
   cover_url: coverUrl,
@@ -38,10 +39,15 @@ const avgLabel = game.avg_vote ? formatAvg(game.avg_vote) : "−";
   <div class="relative bg-(--knk-surface-2) knk-grid-bg overflow-hidden">
     <a
       href={`/games/${gameId}`}
-      class="block focus:outline-none focus-visible:ring-2 focus-visible:ring-(--knk-primary)"
+      class="block w-full h-full focus:outline-none focus-visible:ring-2 focus-visible:ring-(--knk-primary)"
       aria-label={`Ver detalles de ${name}`}
     >
-      <GameCover coverUrl={coverUrl} name={name} loading={loading} />
+      <GameCover
+        coverUrl={coverUrl}
+        name={name}
+        loading={loading}
+        fetchpriority={fetchpriority}
+      />
     </a>
     <GameRefreshButton gameId={gameId} />
     <GameStatusBadge statuses={statuses} />

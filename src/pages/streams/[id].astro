@@ -62,6 +62,12 @@ const siblingStreams = Array.isArray(siblingData) ? siblingData : [];
   title={`Directo del ${formattedDate}`}
   description={`Historial y categorías emitidas en el directo del ${formattedDate} en el canal de Knekro.`}
 >
+  <link
+    slot="head"
+    rel="preconnect"
+    href="https://images.igdb.com"
+    crossorigin
+  />
   <!-- Back Link -->
   <div class="mb-6">
     <a

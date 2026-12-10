@@ -1,7 +1,7 @@
 ---
 module: routing-ui
 owner_area: frontend
-last_verified_against_commit: f5a061b
+last_verified_against_commit: 6b1c68c
 depends_on: [data-layer, data-layer-rpcs, auth]
 ---
 
@@ -13,23 +13,23 @@ File-based Astro SSR routing (`src/pages/`). All pages wrap `src/layouts/Layout.
 
 ### Pages
 
-| Path                    | File                                                                           | Renders                                                                                        | Server data                                                                                         |
-| ----------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `/`                     | `pages/index.astro`                                                            | Live/offline bar, conditional Twitch player, sticky chat, recent streams, recent games         | `loadHomeStreams` (`get_recent_streams`), `loadRecentGames` (`get_recent_games_v2`)                 |
-| `/games`                | `pages/games.astro`                                                            | Filter drawer (`GameFilterPanel`), search/sort (`GamesLayout`), 24-card grid + infinite scroll | `loadGameFilterOptions`, `fetchGames` (`get_user_games_v2`), `knk_games_preferences` cookie         |
-| `/games/[id]`           | `pages/games/[id].astro`                                                       | Detail view: cover/name/status/Steam editors (`owner`/`manager`), tags, voting, stream history | `loadGameById` (`get_game_by_id_v4`) + `userHasAnyRole` in parallel; async `waitUntil` VOD backfill |
-| `/streams`              | `pages/streams/index.astro`                                                    | Monthly calendar (`LUN–DOM`), responsive aside `StreamDetailDrawer`, monthly game podium/table | `loadStreamsForCalendar` (`get_streams_by_date_range_v2`); async `waitUntil` VOD backfill           |
-| `/streams/[id]`         | `pages/streams/[id].astro`                                                     | Broadcast hero, VOD/live CTA, multi-stream day siblings, chronological timeline (`?t=` links)  | `loadStreamById` (`get_stream_by_id_v2`) + sibling check; async `waitUntil` VOD backfill            |
-| `/clips`                | `pages/clips.astro`                                                            | Clips catalog: year/month/game/duplicate/ranking filters, sort, infinite grid, on-demand modal | `loadClipFilterOptions` (`get_clip_filter_options`), `fetchClips` (`get_clips`)                     |
-| `/ranking`              | `pages/ranking/index.astro`                                                    | Rankings hub (`ranking_categories`) + guest persistence notice                                 | `loadRankingCategories`                                                                             |
-| `/ranking/goty`         | `pages/ranking/goty.astro`                                                     | Game of the Year podium + filterable candidate pool                                            | `loadRankingCategoryPageData` (`lib/ranking.ts`)                                                    |
-| `/ranking/clips`        | `pages/ranking/clips.astro`                                                    | Clip of the Year 16:9 podium + clip pool + `owner`/`manager` curation & import bar             | `loadClipRankingPageData` (`lib/rankingClips.ts`)                                                   |
-| `/ranking/[track]`      | `pages/ranking/{completados,vuela-alto,roguelike,terror,incremental,ad}.astro` | Scoped category podium + pool (`scope_status_id` / `scope_tag_id` + `scope_tag_mode`)          | `loadRankingCategoryPageData` (`lib/ranking.ts`)                                                    |
-| `/auth/callback`        | `pages/auth/callback.ts`                                                       | PKCE OAuth code → session exchange                                                             | Supabase Auth                                                                                       |
-| `/auth/auth-code-error` | `pages/auth/auth-code-error.astro`                                             | OAuth failure page (`noindex`)                                                                 | —                                                                                                   |
-| `/auth/session-expired` | `pages/auth/session-expired.astro`                                             | Expired session notice (`noindex`)                                                             | —                                                                                                   |
-| `/404`                  | `pages/404.astro`                                                              | 404 page (`noindex`) for unmatched routes and missing `/games/[id]` / `/streams/[id]`          | —                                                                                                   |
-| `/sitemap.xml`          | `pages/sitemap.xml.ts`                                                         | Dynamic XML sitemap (`/clips`, `games`, `streams`, `ranking_categories`) with UTC `<lastmod>`  | Bounded paginated Supabase SSR reads + `madridDateTimeToUtcIso`                                     |
+| Path                    | File                                                                           | Renders                                                                                                                           | Server data                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `/`                     | `pages/index.astro`                                                            | Live/offline bar, conditional Twitch player, click-to-load offline chat facade / deferred live chat, recent streams, recent games | `loadHomeStreams` (`get_recent_streams`), `loadRecentGames` (`get_recent_games_v2`)                 |
+| `/games`                | `pages/games.astro`                                                            | Filter drawer (`GameFilterPanel`), search/sort (`GamesLayout`), 24-card grid + infinite scroll                                    | `loadGameFilterOptions`, `fetchGames` (`get_user_games_v2`), `knk_games_preferences` cookie         |
+| `/games/[id]`           | `pages/games/[id].astro`                                                       | Detail view: cover/name/status/Steam editors (`owner`/`manager`), tags, voting, stream history                                    | `loadGameById` (`get_game_by_id_v4`) + `userHasAnyRole` in parallel; async `waitUntil` VOD backfill |
+| `/streams`              | `pages/streams/index.astro`                                                    | Monthly calendar (`LUN–DOM`), responsive aside `StreamDetailDrawer`, monthly game podium/table                                    | `loadStreamsForCalendar` (`get_streams_by_date_range_v2`); async `waitUntil` VOD backfill           |
+| `/streams/[id]`         | `pages/streams/[id].astro`                                                     | Broadcast hero, VOD/live CTA, multi-stream day siblings, chronological timeline (`?t=` links)                                     | `loadStreamById` (`get_stream_by_id_v2`) + sibling check; async `waitUntil` VOD backfill            |
+| `/clips`                | `pages/clips.astro`                                                            | Clips catalog: year/month/game/duplicate/ranking filters, sort, infinite grid, on-demand modal                                    | `loadClipFilterOptions` (`get_clip_filter_options`), `fetchClips` (`get_clips`)                     |
+| `/ranking`              | `pages/ranking/index.astro`                                                    | Rankings hub (`ranking_categories`) + guest persistence notice                                                                    | `loadRankingCategories`                                                                             |
+| `/ranking/goty`         | `pages/ranking/goty.astro`                                                     | Game of the Year podium + filterable candidate pool                                                                               | `loadRankingCategoryPageData` (`lib/ranking.ts`)                                                    |
+| `/ranking/clips`        | `pages/ranking/clips.astro`                                                    | Clip of the Year 16:9 podium + clip pool + `owner`/`manager` curation & import bar                                                | `loadClipRankingPageData` (`lib/rankingClips.ts`)                                                   |
+| `/ranking/[track]`      | `pages/ranking/{completados,vuela-alto,roguelike,terror,incremental,ad}.astro` | Scoped category podium + pool (`scope_status_id` / `scope_tag_id` + `scope_tag_mode`)                                             | `loadRankingCategoryPageData` (`lib/ranking.ts`)                                                    |
+| `/auth/callback`        | `pages/auth/callback.ts`                                                       | PKCE OAuth code → session exchange                                                                                                | Supabase Auth                                                                                       |
+| `/auth/auth-code-error` | `pages/auth/auth-code-error.astro`                                             | OAuth failure page (`noindex`)                                                                                                    | —                                                                                                   |
+| `/auth/session-expired` | `pages/auth/session-expired.astro`                                             | Expired session notice (`noindex`)                                                                                                | —                                                                                                   |
+| `/404`                  | `pages/404.astro`                                                              | 404 page (`noindex`) for unmatched routes and missing `/games/[id]` / `/streams/[id]`                                             | —                                                                                                   |
+| `/sitemap.xml`          | `pages/sitemap.xml.ts`                                                         | Dynamic XML sitemap (`/clips`, `games`, `streams`, `ranking_categories`) with UTC `<lastmod>`                                     | Bounded paginated Supabase SSR reads + `madridDateTimeToUtcIso`                                     |
 
 ### API Endpoints
 
@@ -53,7 +53,7 @@ File-based Astro SSR routing (`src/pages/`). All pages wrap `src/layouts/Layout.
 
 ## Layout & Page Composition
 
-`src/layouts/Layout.astro` provides the sticky header (`Juegos`, `Clips`, `Directos`, `Rankings`, Twitch/Discord CTAs, mobile Alpine menu), deferred auth switch (`<AuthNav server:defer />` with a fixed-size fallback placeholder to avoid CLS), self-hosted Space Grotesk & Inter fonts (`public/fonts/`), `<main>`, `<footer>`, and SEO props (`title` prefixed as `Knekro Hub - [Section]`, `description`, `image`, `type`, `canonicalUrl`, `noindex`, `slot="head"`). `astro.config.mjs` enables conservative link prefetching (`prefetch: { defaultStrategy: "hover" }`) and `cacheVercel()`.
+`src/layouts/Layout.astro` provides the sticky header (`Juegos`, `Clips`, `Directos`, `Rankings`, Twitch/Discord CTAs, mobile Alpine menu), deferred auth switch (`<AuthNav server:defer />` with a fixed-size fallback placeholder to avoid CLS), Astro 7 Fonts API (`src/assets/fonts/` via `fontProviders.local()`, selective `<Font />` preloading for Space Grotesk & Inter normal, and metric-adjusted fallbacks), route-scoped `preconnect` hints via `slot="head"`, `<main>`, `<footer>`, and SEO props (`title` prefixed as `Knekro Hub - [Section]`, `description`, `image`, `type`, `canonicalUrl`, `noindex`, `slot="head"`). `astro.config.mjs` enables conservative link prefetching (`prefetch: { defaultStrategy: "hover" }`) and `cacheVercel()`.
 
 ## Caching & Partial Rendering Contracts
 
@@ -99,17 +99,16 @@ Use `@lucide/astro` components in `.astro` templates (compiled at build time wit
 
 Tailwind v4 via `@tailwindcss/vite`; **no config file**.
 
-| File                    | Role                                                                                     | Loaded by                                 |
-| ----------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `global.css`            | Entry importing Tailwind + `fonts.css`, `tokens.css`, `base.css`, `utilities.css`        | `Layout.astro`                            |
-| `tokens.css`            | `--knk-*` CSS variables on `:root` (`--knk-bg`, `--knk-surface`, `--knk-primary`, etc.)  | via `global.css`                          |
-| `base.css`              | `body`, `::selection`, focus ring, reduced motion, `[x-cloak]`                           | via `global.css`                          |
-| `utilities.css`         | `.knk-notch`, `.knk-notch-sm`, `.knk-eyebrow`, `.knk-grid-bg`                            | via `global.css`                          |
-| `fonts.css`             | Self-hosted Space Grotesk (`--font-display`) and Inter (`--font-body`)                   | via `global.css`                          |
-| `filter-panel.css`      | Shared drawer/tri-state filter styles (`.knk-filter-panel`, `.knk-filter-plus`/`-minus`) | `FilterableLayout` / page styles          |
-| `pages/games.css`       | `/games` grid & card overlay styles                                                      | `pages/games.astro`                       |
-| `pages/game-detail.css` | `/games/[id]` detail layout & editor styles                                              | `pages/games/[id].astro`                  |
-| `pages/clips.css`       | `/clips` grid & modal player styles                                                      | `pages/clips.astro`                       |
-| `pages/ranking.css`     | `/ranking/*` Olympic podium & clip podium styles                                         | `pages/ranking/*.astro`                   |
-| `pages/streams.css`     | `/streams` calendar, aside drawer, timeline & monthly podium styles                      | `pages/streams/index.astro`, `[id].astro` |
-| `pages/404.css`         | `/404` page styling                                                                      | `pages/404.astro`                         |
+| File                    | Role                                                                                          | Loaded by                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `global.css`            | Entry importing Tailwind + `tokens.css`, `base.css`, `utilities.css`                          | `Layout.astro`                            |
+| `tokens.css`            | `--knk-*` CSS variables on `:root` (`--knk-bg`, `--knk-surface`, `--knk-primary`, etc.)       | via `global.css`                          |
+| `base.css`              | `body`, `font-size-adjust: from-font`, `::selection`, focus ring, reduced motion, `[x-cloak]` | via `global.css`                          |
+| `utilities.css`         | `.knk-notch`, `.knk-notch-sm`, `.knk-eyebrow`, `.knk-grid-bg`                                 | via `global.css`                          |
+| `filter-panel.css`      | Shared drawer/tri-state filter styles (`.knk-filter-panel`, `.knk-filter-plus`/`-minus`)      | `FilterableLayout` / page styles          |
+| `pages/games.css`       | `/games` grid, card overlay & below-the-fold `content-visibility: auto` styles                | `pages/games.astro`                       |
+| `pages/game-detail.css` | `/games/[id]` detail layout & editor styles                                                   | `pages/games/[id].astro`                  |
+| `pages/clips.css`       | `/clips` grid, modal player & below-the-fold `content-visibility: auto` styles                | `pages/clips.astro`                       |
+| `pages/ranking.css`     | `/ranking/*` Olympic podium, clip podium & below-the-fold `content-visibility: auto` styles   | `pages/ranking/*.astro`                   |
+| `pages/streams.css`     | `/streams` calendar, aside drawer, timeline & monthly podium styles                           | `pages/streams/index.astro`, `[id].astro` |
+| `pages/404.css`         | `/404` page styling                                                                           | `pages/404.astro`                         |

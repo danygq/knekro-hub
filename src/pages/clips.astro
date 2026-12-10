@@ -66,6 +66,12 @@ const [filterOptions, { clips, total: totalClips }] = await Promise.all([
   title="Clips del Canal"
   description="Explora los mejores clips de Knekro en Twitch filtrados por juego, mes, visitas y candidatos al ranking anual."
 >
+  <link
+    slot="head"
+    rel="preconnect"
+    href="https://static-cdn.jtvnw.net"
+    crossorigin
+  />
   <div class="mb-8 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
     <div class="min-w-0">
       <p class="knk-eyebrow mb-2">Archivo del canal</p>

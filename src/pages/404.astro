@@ -1,7 +1,6 @@
 ---
 import Layout from "@/layouts/Layout.astro";
 import { DoorClosed } from "@lucide/astro";
-import { Image } from "astro:assets";
 import "@/styles/pages/404.css";
 
 Astro.response.status = 404;
@@ -26,13 +25,14 @@ Astro.response.status = 404;
         ¿Cómo salgo de la tetera?
       </p>
 
-      <Image
+      <img
         src="https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_20fcf7c6bd10482c897710a4349ffbdc/default/dark/2.0"
         alt="kneW emote"
-        width={56}
-        height={56}
+        width="56"
+        height="56"
         class="size-14 mx-auto mb-6 shrink-0 object-contain"
         loading="eager"
+        decoding="async"
       />
 
       <p class="text-sm sm:text-base text-(--knk-text-muted) max-w-sm mb-8 leading-relaxed text-balance">

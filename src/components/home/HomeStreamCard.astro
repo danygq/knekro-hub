@@ -1,5 +1,6 @@
 ---
 import type { StreamWithActivities } from "@/types/streams";
+import { getIgdbCoverVariant } from "@/lib/images";
 import { formatSpanishFullDate } from "@/lib/time";
 import { ChevronRight, Tv } from "@lucide/astro";
 
@@ -60,7 +61,7 @@ const remainingCount = categories.length - visibleCategories.length;
         >
           {cat.cover_url ? (
             <img
-              src={cat.cover_url}
+              src={getIgdbCoverVariant(cat.cover_url, "small")}
               alt=""
               width="16"
               height="20"

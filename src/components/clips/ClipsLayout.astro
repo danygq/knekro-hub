@@ -103,7 +103,11 @@ const storeExpr = `$store.${storeName}`;
       class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
     >
       {clips.map((clip, index) => (
-        <ClipCard clip={clip} loading={index < 6 ? "eager" : "lazy"} />
+        <ClipCard
+          clip={clip}
+          loading={index < 4 ? "eager" : "lazy"}
+          fetchpriority={index < 2 ? "high" : undefined}
+        />
       ))}
 
       {totalClips > clips.length && (

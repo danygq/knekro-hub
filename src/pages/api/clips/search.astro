@@ -119,7 +119,8 @@ const nextOffset = offset + limit;
 {clips.map((clip, index) => (
   <ClipCard
     clip={clip}
-    loading={offset === 0 && index < 6 ? "eager" : "lazy"}
+    loading={offset === 0 && index < 4 ? "eager" : "lazy"}
+    fetchpriority={offset === 0 && index < 2 ? "high" : undefined}
   />
 ))}
 

@@ -1,11 +1,11 @@
 ---
-import Image from "astro/components/Image.astro";
 import { Gamepad } from "@lucide/astro";
 
 interface Props {
   coverUrl?: string | null;
   name: string;
   loading?: "lazy" | "eager";
+  fetchpriority?: "high" | "low";
   class?: string;
 }
 
@@ -13,19 +13,21 @@ const {
   coverUrl = null,
   name,
   loading = "lazy",
-  class: className = "w-full h-full object-cover",
+  fetchpriority,
+  class: className = "",
 } = Astro.props;
 ---
 
 {coverUrl ? (
-  <Image
+  <img
     src={coverUrl}
-    alt={name + " cover"}
+    alt={`${name} cover`}
     loading={loading}
+    fetchpriority={fetchpriority}
     width="260"
     height="390"
     decoding="async"
-    class="absolute inset-0 h-full w-full object-fill"
+    class:list={["absolute inset-0 h-full w-full object-cover", className]}
   />
 ) : (
   <div class="w-full h-full flex items-center justify-center text-(--knk-text-faint)">

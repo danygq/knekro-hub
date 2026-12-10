@@ -1,6 +1,7 @@
 ---
 // Layout.astro
 import "@/styles/global.css";
+import { Font } from "astro:assets";
 import type { User } from "@supabase/supabase-js";
 import AuthNav from "@/components/AuthNav.astro";
 import { Menu, X } from "@lucide/astro";
@@ -74,6 +75,9 @@ const pageTitle = title
     <meta name="twitter:title" content={pageTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
+
+    <Font cssVariable="--font-display" preload />
+    <Font cssVariable="--font-body" preload={[{ style: "normal" }]} />
 
     <slot name="head" />
   </head>

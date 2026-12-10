@@ -17,7 +17,12 @@ const hasCover = currentCoverUrl.trim().length > 0;
 
 {!canEdit ? (
   <div class="knk-detail-cover knk-grid-bg relative rounded-xs shadow-lg">
-    <GameCover coverUrl={coverUrl} name={name} loading="eager" />
+    <GameCover
+      coverUrl={coverUrl}
+      name={name}
+      loading="eager"
+      fetchpriority="high"
+    />
   </div>
 ) : (
   <div
@@ -32,7 +37,12 @@ const hasCover = currentCoverUrl.trim().length > 0;
     })}
   >
     <div class="knk-detail-cover knk-grid-bg relative rounded-xs shadow-lg group">
-      <GameCover coverUrl={coverUrl} name={name} loading="eager" />
+      <GameCover
+        coverUrl={coverUrl}
+        name={name}
+        loading="eager"
+        fetchpriority="high"
+      />
 
       <div
         class="absolute inset-0 z-10 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-150"

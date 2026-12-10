@@ -85,7 +85,8 @@ const storeName = "gamesFilters";
               <GameCard
                 game={game}
                 loggedIn={!!user}
-                loading={index < 10 ? "eager" : "lazy"}
+                loading={index < 6 ? "eager" : "lazy"}
+                fetchpriority={index < 2 ? "high" : undefined}
               />
             );
           })}

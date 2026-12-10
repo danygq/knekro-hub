@@ -8,7 +8,6 @@ import {
   Calendar as CalendarIcon,
   Star,
 } from "@lucide/astro";
-import Image from "astro/components/Image.astro";
 import TwitchLogo from "@/components/TwitchLogo.astro";
 ---
 
@@ -260,10 +259,13 @@ import TwitchLogo from "@/components/TwitchLogo.astro";
                             <div class="flex items-center gap-3 min-w-0">
                               <template x-if="segment.cover_url">
                                 <img
-                                  :src="segment.cover_url"
+                                  :src="segment.cover_url ? segment.cover_url.replace(/^(https?:\/\/images\.igdb\.com\/igdb\/image\/upload\/)t_cover_(?:big|small)(?:_2x)?(\/[^?#]+.*)$/i, '$1t_cover_small$2') : ''"
                                   :alt="segment.game_name"
+                                  width="40"
+                                  height="56"
                                   class="w-10 h-14 object-cover rounded-xs border border-(--knk-line) shrink-0 bg-(--knk-surface)"
                                   loading="lazy"
+                                  decoding="async"
                                 />
                               </template>
 
@@ -331,17 +333,21 @@ import TwitchLogo from "@/components/TwitchLogo.astro";
     <!-- Case 2: Rest day / No stream -->
     <template x-if="!selectedStreams || selectedStreams.length === 0">
       <div class="py-12 flex flex-col items-center justify-center text-center space-y-3">
-        <Image
+        <img
           x-show="isFuture"
-          width={56}
-          height={56}
+          width="56"
+          height="56"
+          loading="lazy"
+          decoding="async"
           alt="PauseChamp emote"
           src="https://cdn.7tv.app/emote/01FQ4VXQM80005G17242N6NQXY/2x.webp"
         />
-        <Image
+        <img
           x-show="!isFuture"
-          width={56}
-          height={56}
+          width="56"
+          height="56"
+          loading="lazy"
+          decoding="async"
           alt="kneSleeper emote"
           src="https://static-cdn.jtvnw.net/emoticons/v2/306570287/static/light/2.0"
         />
