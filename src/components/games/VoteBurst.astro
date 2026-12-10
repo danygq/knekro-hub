@@ -1,18 +1,21 @@
 ---
 interface Props {
   class?: string;
+  bindClass?: string;
   angles?: number[];
 }
 
 const {
   angles = [0, 45, 90, 135, 180, 225, 270, 315],
   class: className = "",
+  bindClass,
   ...rest
 } = Astro.props;
 ---
 
 <div
   class:list={["knk-burst-container", className]}
+  :class={bindClass}
   aria-hidden="true"
   {...rest}
 >

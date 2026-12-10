@@ -14,19 +14,19 @@ import type {
   Tag,
 } from "@/types";
 import type { Order } from "@/types/db.ts";
-import { userHasAnyRole } from "@/lib/roles";
+import { userHasAnyRole } from "./roles.ts";
 import {
   formatSpanishFullDate,
   formatStreamDuration,
   formatStreamStartTime,
   formatVodOffsetClock,
   getStreamMadridEpoch,
-} from "@/lib/time";
+} from "./time.ts";
 import {
   backfillMissingStreamVods,
   buildTwitchSegmentUrl,
   buildTwitchStreamUrl,
-} from "@/lib/twitch/vods";
+} from "./twitch/vods.ts";
 
 /** Format an average: whole numbers as integers, otherwise max 1 decimal. */
 export function formatAvg(avg: number): string {

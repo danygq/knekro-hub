@@ -1,7 +1,7 @@
 ---
 module: agent-onboarding
 owner_area: repo-wide
-last_verified_against_commit: 1ccbd29
+last_verified_against_commit: b440ad9
 depends_on: [ARCHITECTURE.md, docs/INDEX.md]
 ---
 
@@ -47,15 +47,15 @@ assessment, while simple fixes can be implemented directly.
 
 ## Conventions
 
-| Topic      | Rule                                                                                                                                                                                                      |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Language   | TypeScript, `.astro` components                                                                                                                                                                           |
-| Imports    | `@/*` alias (`./src/*` via `tsconfig.json`) for Astro/app code; modules shared with Node-executed `scripts/*.ts` must use explicit relative `.ts` extensions (`./igdb.ts`, `../time.ts`)                  |
-| Styling    | Tailwind v4 utilities + all CSS in `src/styles/` (single folder: `global.css` entry importing `tokens.css`/`base.css`/`utilities.css`; per-page files in `src/styles/pages/*.css`). No `tailwind.config`. |
-| UI copy    | Spanish (`lang="es"`)                                                                                                                                                                                     |
-| Icons      | Prefer `@lucide/astro` components (e.g. `<Search class="size-4" />`); use inline SVG only for brand assets (`TwitchLogo.astro`)                                                                           |
-| Data reads | Server-side only: `.astro` frontmatter / API routes, or server libs those import (e.g. `lib/games.ts`)                                                                                                    |
-| Auth       | Supabase Twitch OAuth via `@supabase/ssr` cookie clients                                                                                                                                                  |
+| Topic      | Rule                                                                                                                                                                                                             |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Language   | TypeScript, `.astro` components                                                                                                                                                                                  |
+| Imports    | `@/*` alias (`./src/*` via `tsconfig.json`) for Astro/app code; modules shared with Node-executed `scripts/*.ts` or `tests/**/*.test.ts` must use explicit relative `.ts` extensions (`./igdb.ts`, `../time.ts`) |
+| Styling    | Tailwind v4 utilities + all CSS in `src/styles/` (single folder: `global.css` entry importing `tokens.css`/`base.css`/`utilities.css`; per-page files in `src/styles/pages/*.css`). No `tailwind.config`.        |
+| UI copy    | Spanish (`lang="es"`)                                                                                                                                                                                            |
+| Icons      | Prefer `@lucide/astro` components (e.g. `<Search class="size-4" />`); use inline SVG only for brand assets (`TwitchLogo.astro`)                                                                                  |
+| Data reads | Server-side only: `.astro` frontmatter / API routes, or server libs those import (e.g. `lib/games.ts`)                                                                                                           |
+| Auth       | Supabase Twitch OAuth via `@supabase/ssr` cookie clients                                                                                                                                                         |
 
 ## Where NOT to make changes
 
@@ -67,12 +67,14 @@ assessment, while simple fixes can be implemented directly.
 
 ```bash
 pnpm install
-pnpm run dev      # astro dev
-pnpm run build    # astro build (SSR, vercel adapter)
+pnpm run dev        # astro dev
+pnpm run typecheck  # astro check (.ts + .astro)
+pnpm run test       # node --test "tests/**/*.test.ts" (native node:test)
+pnpm run build      # astro build (SSR, vercel adapter)
 pnpm run preview
 ```
 
-No test suite exists. Verify changes by building + loading the affected route.
+Pure domain helpers are covered by `tests/**/*.test.ts` and validated with `typecheck` and `build` in `.github/workflows/ci.yml` on PRs to `main`. No browser E2E or live DB integration test suite exists — also verify UI/DB changes by building and loading affected routes.
 
 ## Docs freshness (checklist — do this before finishing any change)
 

@@ -1,7 +1,7 @@
 ---
 module: integrations
 owner_area: backend
-last_verified_against_commit: 1ccbd29
+last_verified_against_commit: b440ad9
 depends_on: [data-layer]
 ---
 
@@ -46,6 +46,7 @@ Triggered on `stream.online` and `channel.update`:
   - Duplicate clustering: groups clips sharing `video_id` within `±45s` (`CLIP_DUPLICATE_WINDOW_SECONDS`) of `vod_offset` (`duplicate_of_id` + `cluster_size`).
   - Level 2 ranking eligibility: `approved` curated clips, `view_count >= 200` (`CLIP_ELIGIBLE_ABS_VIEWS`), weekly Top 10 with `>= 50` views after 48h cooldown, or `view_count >= 150` fast-track; flags missing clips deleted after 2 misses (`CLIP_DELETION_MISS_THRESHOLD`).
 - **Scheduled CI (`.github/workflows/sync-clips.yml`):** runs daily at `05:00 UTC` (`cron: "0 5 * * *"`) and via `workflow_dispatch` (`mode`: `incremental` | `backfill`, optional `year`). Uses `actions/checkout@v7`, `pnpm/action-setup@v6` (`version: 12`), `actions/setup-node@v7` (`node-version: "24"`), `pnpm install --frozen-lockfile --prod --ignore-scripts`, and executes `node scripts/sync-clips.ts`.
+- **PR & Push CI (`.github/workflows/ci.yml`):** runs on `pull_request` and `push` targeting `main` using Node 24 + pnpm 12 without requiring production secrets (relies on `src/lib/db-client.ts` placeholder fallback), executing `pnpm run typecheck` (`astro check`), `pnpm run test` (`node --test "tests/**/*.test.ts"`), and `pnpm run build`.
 
 ## 4. Operational CLI Scripts (`scripts/*.ts`)
 

@@ -1,8 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createSupabaseAdminClient } from "@/lib/supabase-admin";
-import { formatTwitchVodTimestamp, getStreamMadridEpoch } from "@/lib/time";
-import { DEFAULT_TWITCH_BROADCASTER_ID, TWITCH_CHANNEL_URL } from "./constants";
-import { findHelixVodIdForStream, getHelixArchiveVideos } from "./helix";
+import { createSupabaseAdminClient } from "../supabase-admin.ts";
+import { formatTwitchVodTimestamp, getStreamMadridEpoch } from "../time.ts";
+import {
+  DEFAULT_TWITCH_BROADCASTER_ID,
+  TWITCH_CHANNEL_URL,
+} from "./constants.ts";
+import { findHelixVodIdForStream, getHelixArchiveVideos } from "./helix.ts";
 
 const VOD_RETENTION_DAYS = 65;
 const VOD_RETRY_LIVE_TTL_MS = 60 * 1000;

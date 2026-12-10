@@ -1,7 +1,7 @@
 ---
 module: architecture
 owner_area: repo-wide
-last_verified_against_commit: 1ccbd29
+last_verified_against_commit: b440ad9
 depends_on: [AGENTS.md, docs/INDEX.md]
 ---
 
@@ -112,9 +112,9 @@ flowchart TD
 
 ## Risks / tech debt (by blast radius)
 
-| Rank | Issue                   | Impact                   |
-| ---- | ----------------------- | ------------------------ |
-| 1    | No automated test suite | Low automated safety net |
+| Rank | Issue                                  | Impact                                                                                                                                |
+| ---- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | No browser E2E or DB integration tests | Unit tests (`tests/`) + `astro check` run in PR CI (`.github/workflows/ci.yml`), while UI/DB routes still rely on manual verification |
 
 ## Dependency freshness
 
