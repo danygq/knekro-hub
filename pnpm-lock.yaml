@@ -29,9 +29,9 @@ importers:
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
-      '@vercel/analytics':
-        specifier: ^2.0.1
-        version: 2.0.1
+      '@vercel/functions':
+        specifier: ^3.11.4
+        version: 3.11.4
       '@vercel/speed-insights':
         specifier: ^2.1.1
         version: 2.1.1

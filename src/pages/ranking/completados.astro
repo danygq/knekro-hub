@@ -5,6 +5,8 @@ import RankingPodiumScript from "@/components/ranking/RankingPodiumScript.astro"
 import { loadRankingCategoryPageData } from "@/lib/ranking";
 import "@/styles/pages/ranking.css";
 
+Astro.cache.set(false);
+
 const dbClient = Astro.locals.supabase;
 const user = Astro.locals.user;
 

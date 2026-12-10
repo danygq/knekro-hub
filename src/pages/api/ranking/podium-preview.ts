@@ -38,7 +38,8 @@ function parsePreviewItems(raw: unknown): LocalPodiumPlacement[] | null {
  * Stateless read-only endpoint that server-renders a `RankingPodium` HTML
  * fragment from guest `localStorage` placements using public `games` metadata.
  */
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async ({ request, locals, cache }) => {
+  cache.set(false);
   let body: unknown;
   try {
     body = await request.json();

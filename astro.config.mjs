@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import vercel from "@astrojs/vercel";
+import { cacheVercel } from "@astrojs/vercel/cache";
 
 import tailwindcss from "@tailwindcss/vite";
 
@@ -12,6 +13,12 @@ export default defineConfig({
       enabled: true,
     },
   }),
+  cache: {
+    provider: cacheVercel(),
+  },
+  prefetch: {
+    defaultStrategy: "hover",
+  },
   site: "https://knekro.vercel.app/",
   redirects: {
     "/rankings": "/ranking",

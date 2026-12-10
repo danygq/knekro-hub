@@ -9,6 +9,7 @@ import type {
   ClipItem,
   ClipSortOption,
 } from "@/types";
+import { CACHE_TAGS, withRuntimeCache } from "./server-cache.ts";
 
 export const VALID_CLIP_SORT_OPTIONS = [
   "views_desc",
@@ -174,26 +175,39 @@ export async function loadClipFilterOptions(
   } = {},
 ): Promise<ClipFilterOptions> {
   const { year = null, rankingOnly = false, hideDuplicates = true } = options;
+  const cacheKey = `clips:filter-options:y=${year ?? "all"}:r=${rankingOnly ? 1 : 0}:d=${hideDuplicates ? 1 : 0}`;
 
-  const { data, error } = await client
-    .rpc("get_clip_filter_options", {
-      p_year: year ?? null,
-      p_ranking_only: rankingOnly,
-      p_hide_duplicates: hideDuplicates,
-    })
-    .single();
+  try {
+    return await withRuntimeCache(
+      cacheKey,
+      {
+        ttl: 300,
+        tags: [CACHE_TAGS.clipsCatalog],
+        name: "clip-filter-options",
+      },
+      async () => {
+        const { data, error } = await client
+          .rpc("get_clip_filter_options", {
+            p_year: year ?? null,
+            p_ranking_only: rankingOnly,
+            p_hide_duplicates: hideDuplicates,
+          })
+          .single();
 
-  if (error || !data) {
-    if (error) {
-      console.error("Error loading clip filter options:", error);
-    }
+        if (error || !data) {
+          throw error ?? new Error("Empty clip filter options payload");
+        }
+
+        const raw = data as any;
+        return {
+          years: Array.isArray(raw.years) ? raw.years : [],
+          months: Array.isArray(raw.months) ? raw.months : [],
+          games: Array.isArray(raw.games) ? raw.games : [],
+        };
+      },
+    );
+  } catch (error) {
+    console.error("Error loading clip filter options:", error);
     return { years: [], months: [], games: [] };
   }
-
-  const raw = data as any;
-  return {
-    years: Array.isArray(raw.years) ? raw.years : [],
-    months: Array.isArray(raw.months) ? raw.months : [],
-    games: Array.isArray(raw.games) ? raw.games : [],
-  };
 }

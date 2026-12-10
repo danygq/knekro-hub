@@ -6,7 +6,8 @@ import {
 } from "@/lib/ranking";
 import { renderRankingPodiumHtml } from "@/lib/rankingPodiumRender";
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async ({ request, locals, cache }) => {
+  cache.set(false);
   const dbClient = locals.supabase;
   const user = locals.user;
 

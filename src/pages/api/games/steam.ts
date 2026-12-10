@@ -2,8 +2,10 @@ import type { APIRoute } from "astro";
 import { userHasAnyRole } from "@/lib/roles";
 import { updateGameSteamIdAndTags } from "@/lib/steam-tags";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/server-cache";
 
-export const POST: APIRoute = async ({ request, locals, redirect }) => {
+export const POST: APIRoute = async ({ request, locals, redirect, cache }) => {
+  cache.set(false);
   const dbClient = locals.supabase;
   const user = locals.user;
 
@@ -53,6 +55,11 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
       status: 500,
     });
   }
+
+  await invalidateCacheTags(
+    [CACHE_TAGS.game(gameId), CACHE_TAGS.gamesCatalog, CACHE_TAGS.gamesFilters],
+    cache,
+  );
 
   if (request.headers.get("HX-Request")) {
     return new Response(null, {

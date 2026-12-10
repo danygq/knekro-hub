@@ -1,0 +1,16 @@
+---
+import LoginButton from "@/components/LoginButton.astro";
+import UserMenu from "@/components/UserMenu.astro";
+import { resolveSafeReturnPath } from "@/lib/createSupabaseServerClient";
+
+Astro.cache.set(false);
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+const user = Astro.locals.user;
+const refererPath = resolveSafeReturnPath(
+  Astro.request.headers.get("Referer"),
+  Astro.url.origin,
+);
+---
+
+{user ? <UserMenu user={user} /> : <LoginButton next={refererPath} />}

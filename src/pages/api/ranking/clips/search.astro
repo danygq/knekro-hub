@@ -11,6 +11,9 @@ import {
 import { parseIdList } from "@/lib/games";
 import { userHasAnyRole } from "@/lib/roles";
 
+export const partial = true;
+Astro.cache.set(false);
+
 const dbClient = Astro.locals.supabase;
 const user = Astro.locals.user;
 

@@ -7,10 +7,16 @@ import {
   loadClipFilterOptions,
 } from "@/lib/clips";
 import { parseIdList } from "@/lib/games";
+import { CACHE_TAGS } from "@/lib/server-cache";
 import "@/styles/pages/clips.css";
 
+Astro.cache.set({
+  maxAge: 60,
+  swr: 300,
+  tags: [CACHE_TAGS.clipsCatalog],
+});
+
 const dbClient = Astro.locals.supabase;
-const user = Astro.locals.user;
 
 const q = (Astro.url.searchParams.get("q") ?? "").trim();
 
@@ -57,7 +63,6 @@ const [filterOptions, { clips, total: totalClips }] = await Promise.all([
 ---
 
 <Layout
-  user={user}
   title="Clips del Canal"
   description="Explora los mejores clips de Knekro en Twitch filtrados por juego, mes, visitas y candidatos al ranking anual."
 >

@@ -15,6 +15,7 @@ import type {
 } from "@/types";
 import type { Order } from "@/types/db.ts";
 import { userHasAnyRole } from "./roles.ts";
+import { CACHE_TAGS, withRuntimeCache } from "./server-cache.ts";
 import {
   formatSpanishFullDate,
   formatStreamDuration,
@@ -130,63 +131,104 @@ export async function loadGameFilterOptions(
   client: SupabaseClient,
   scope?: GameFilterScope,
 ): Promise<GameFilterOptions> {
-  const scopeStatusIds = scope?.statusIds ?? [];
-  const scopeTagIds = scope?.tagIds ?? [];
+  const scopeStatusIds = Array.from(new Set(scope?.statusIds ?? [])).sort(
+    (a, b) => a - b,
+  );
+  const scopeTagIds = Array.from(new Set(scope?.tagIds ?? [])).sort(
+    (a, b) => a - b,
+  );
   const scopeTagMode = scope?.tagMode ?? "any";
+  const isScoped = scopeStatusIds.length > 0 || scopeTagIds.length > 0;
 
-  if (scopeStatusIds.length > 0 || scopeTagIds.length > 0) {
-    const { data, error } = await client.rpc("get_scoped_game_filters", {
-      p_scope_status: scopeStatusIds,
-      p_scope_tags: scopeTagIds,
-      p_scope_tag_mode: scopeTagMode,
-    });
+  const cacheKey = isScoped
+    ? `games:filter-options:s=${scopeStatusIds.join(",")}:t=${scopeTagIds.join(",")}:m=${scopeTagMode}`
+    : "games:filter-options:all";
 
-    if (error || !data) {
-      console.error("Error fetching scoped game filters:", error);
-      return { statuses: [], tags: [] };
-    }
+  try {
+    return await withRuntimeCache(
+      cacheKey,
+      {
+        ttl: 300,
+        tags: [CACHE_TAGS.gamesFilters],
+        name: "games-filter-options",
+      },
+      async () => {
+        if (isScoped) {
+          const { data, error } = await client.rpc("get_scoped_game_filters", {
+            p_scope_status: scopeStatusIds,
+            p_scope_tags: scopeTagIds,
+            p_scope_tag_mode: scopeTagMode,
+          });
 
-    const raw = data as {
-      statuses?: Array<{
-        id: number;
-        name: string;
-        games_with_this_status: number;
-      }>;
-      tags?: Array<{
-        id: number;
-        name: string;
-        games_with_this_tag: number;
-      }>;
-    };
+          if (error || !data) {
+            throw error ?? new Error("Empty scoped game filters payload");
+          }
 
-    const statuses: GameStatus[] = Array.isArray(raw.statuses)
-      ? raw.statuses.map((s) => ({
-          id: Number(s.id),
-          name: String(s.name),
-          games_with_this_status: Number(s.games_with_this_status ?? 0),
-        }))
-      : [];
+          const raw = data as {
+            statuses?: Array<{
+              id: number;
+              name: string;
+              games_with_this_status: number;
+            }>;
+            tags?: Array<{
+              id: number;
+              name: string;
+              games_with_this_tag: number;
+            }>;
+          };
 
-    const tags: Tag[] = Array.isArray(raw.tags)
-      ? raw.tags.map((t) => ({
-          id: Number(t.id),
-          name: String(t.name),
-          games_with_this_tag: Number(t.games_with_this_tag ?? 0),
-        }))
-      : [];
+          const statuses: GameStatus[] = Array.isArray(raw.statuses)
+            ? raw.statuses.map((s) => ({
+                id: Number(s.id),
+                name: String(s.name),
+                games_with_this_status: Number(s.games_with_this_status ?? 0),
+              }))
+            : [];
 
-    return { statuses, tags };
+          const tags: Tag[] = Array.isArray(raw.tags)
+            ? raw.tags.map((t) => ({
+                id: Number(t.id),
+                name: String(t.name),
+                games_with_this_tag: Number(t.games_with_this_tag ?? 0),
+              }))
+            : [];
+
+          return { statuses, tags };
+        }
+
+        const [statusesRes, tagsRes] = await Promise.all([
+          client
+            .from("game_status")
+            .select("id, name, games_with_this_status")
+            .order("name", { ascending: true }),
+          client
+            .from("tags")
+            .select("id, name, games_with_this_tag")
+            .gt("games_with_this_tag", 0)
+            .order("name", { ascending: true }),
+        ]);
+
+        if (statusesRes.error) throw statusesRes.error;
+        if (tagsRes.error) throw tagsRes.error;
+
+        const allStatuses = (statusesRes.data ?? []) as GameStatus[];
+        const tags = (tagsRes.data ?? []) as Tag[];
+
+        return {
+          statuses: allStatuses.filter((s) => s.games_with_this_status > 0),
+          tags,
+        };
+      },
+    );
+  } catch (error) {
+    console.error(
+      isScoped
+        ? "Error fetching scoped game filters:"
+        : "Error fetching game filter options:",
+      error,
+    );
+    return { statuses: [], tags: [] };
   }
-
-  const [allStatuses, tags] = await Promise.all([
-    loadGameStatuses(client),
-    loadTags(client),
-  ]);
-
-  return {
-    statuses: allStatuses.filter((s) => s.games_with_this_status > 0),
-    tags,
-  };
 }
 
 export interface LoadGameByIdOptions {

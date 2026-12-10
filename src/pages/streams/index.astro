@@ -8,10 +8,10 @@ import {
   calculateMonthlyGameRankings,
 } from "@/lib/streams";
 import { toMadridDateTimeString } from "@/lib/time";
+import { CACHE_TAGS } from "@/lib/server-cache";
 import "@/styles/pages/streams.css";
 
 const dbClient = Astro.locals.supabase;
-const user = Astro.locals.user;
 
 const nowMadrid = toMadridDateTimeString();
 const currentYear = Number(nowMadrid.slice(0, 4));
@@ -35,6 +35,13 @@ const monthData = await loadStreamsForCalendar(
   selectedYear,
   selectedMonth,
 );
+
+const selectedYearMonth = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}`;
+Astro.cache.set({
+  maxAge: 60,
+  swr: 300,
+  tags: [CACHE_TAGS.streamsLive, CACHE_TAGS.streamsMonth(selectedYearMonth)],
+});
 
 const monthlyRankings = calculateMonthlyGameRankings(monthData);
 
@@ -64,7 +71,6 @@ if (dayParam) {
 ---
 
 <Layout
-  user={user}
   title="Directos y Calendario"
   description="Calendario de directos de Knekro en Twitch: historial de emisiones, juegos jugados y categorías."
 >

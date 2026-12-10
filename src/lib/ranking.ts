@@ -15,6 +15,7 @@ import {
   loadGameFilterOptions,
   normalizeGameStatuses,
 } from "./games.ts";
+import { CACHE_TAGS, withRuntimeCache } from "./server-cache.ts";
 
 export interface RankingGameItem {
   id: number;
@@ -51,18 +52,31 @@ function extractEmbeddedStatuses(rawGameStatuses: unknown): GameStatusRef[] {
 export async function loadRankingCategories(
   client: SupabaseClient,
 ): Promise<RankingCategory[]> {
-  const { data, error } = await client
-    .from("ranking_categories")
-    .select("id, name, slug, description, cover_url, display_order, created_at")
-    .order("display_order", { ascending: true })
-    .order("id", { ascending: true });
+  try {
+    return await withRuntimeCache(
+      "ranking:categories",
+      {
+        ttl: 600,
+        tags: [CACHE_TAGS.rankingCategories],
+        name: "ranking-categories",
+      },
+      async () => {
+        const { data, error } = await client
+          .from("ranking_categories")
+          .select(
+            "id, name, slug, description, cover_url, display_order, created_at",
+          )
+          .order("display_order", { ascending: true })
+          .order("id", { ascending: true });
 
-  if (error) {
+        if (error) throw error;
+        return (data as RankingCategory[]) ?? [];
+      },
+    );
+  } catch (error) {
     console.error("Error fetching ranking categories:", error);
     return [];
   }
-
-  return (data as RankingCategory[]) ?? [];
 }
 
 /**

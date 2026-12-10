@@ -6,6 +6,79 @@ export type CookieStore = {
   get?: (name: string) => any;
 };
 
+const SUPABASE_AUTH_COOKIE_RE = /^sb-[a-z0-9-]+-auth-token(?:\.\d+)?$/i;
+
+/**
+ * Checks whether a Cookie header contains at least one non-empty Supabase auth
+ * token cookie (`sb-<ref>-auth-token` or chunked `.0`, `.1`, ...).
+ * Explicitly ignores `sb-auth-next` and PKCE code-verifier cookies.
+ */
+export function hasSupabaseAuthCookie(cookieHeader: string | null): boolean {
+  if (!cookieHeader) return false;
+  const cookies = parseCookieHeader(cookieHeader);
+  return cookies.some(
+    ({ name, value }) =>
+      SUPABASE_AUTH_COOKIE_RE.test(name) &&
+      typeof value === "string" &&
+      value.length > 0,
+  );
+}
+
+/**
+ * Resolves a safe same-origin pathname from a Referer header for Server Island
+ * login redirects, falling back to `/` on missing, cross-origin, or invalid paths.
+ */
+export function resolveSafeReturnPath(
+  refererHeader: string | null,
+  expectedOrigin?: string,
+): string {
+  if (!refererHeader) return "/";
+
+  try {
+    const parsed = new URL(refererHeader);
+    if (expectedOrigin && parsed.origin !== expectedOrigin) {
+      return "/";
+    }
+
+    const pathname = parsed.pathname;
+    if (
+      !pathname ||
+      !pathname.startsWith("/") ||
+      pathname.startsWith("//") ||
+      pathname.startsWith("/\\") ||
+      pathname.startsWith("/auth/session-expired") ||
+      pathname.startsWith("/_server-islands/")
+    ) {
+      return "/";
+    }
+
+    return pathname;
+  } catch {
+    return "/";
+  }
+}
+
+/**
+ * Creates a cookie-free anonymous Supabase client for public CDN-cacheable routes.
+ * Never reads request cookies and never emits `Set-Cookie` headers.
+ */
+export function createSupabasePublicClient() {
+  return createServerClient(
+    import.meta.env.PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co",
+    import.meta.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY || "placeholder-anon-key",
+    {
+      cookies: {
+        getAll() {
+          return [];
+        },
+        setAll() {
+          // Public routes must never emit Set-Cookie headers.
+        },
+      },
+    },
+  );
+}
+
 /**
  * Creates a per-request Supabase server client for Astro SSR.
  *

@@ -16,6 +16,8 @@ import { userHasAnyRole } from "@/lib/roles";
 import "@/styles/pages/ranking.css";
 import { Info } from "@lucide/astro";
 
+Astro.cache.set(false);
+
 const dbClient = Astro.locals.supabase;
 const user = Astro.locals.user;
 
