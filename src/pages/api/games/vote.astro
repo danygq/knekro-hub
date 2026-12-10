@@ -1,13 +1,13 @@
 ---
-import { loadGameById } from "@/lib/games";
+import { parseVoteValue, toggleGameVote } from "@/lib/games";
 import GameCard from "@/components/games/GameCard.astro";
 import GameDetailVoting from "@/components/games/GameDetailVoting.astro";
 
 export const partial = true;
 Astro.cache.set(false);
 
-// DB-first vote endpoint: upserts the user's vote (or clears it on a re-click),
-// then re-queries the game by id and returns a server-rendered <GameCard> or <GameDetailVoting>.
+// DB-first vote endpoint: atomically toggles/upserts the user's vote via `toggle_game_vote` RPC
+// and returns a server-rendered <GameCard> or <GameDetailVoting>.
 // HTMX swaps this response into the target via outerHTML.
 if (Astro.request.method !== "POST") {
   return new Response(null, { status: 405, headers: { Allow: "POST" } });
@@ -27,46 +27,20 @@ const form = await Astro.request.formData();
 const gameId = Number(form.get("game_id"));
 const submittedVote = form.get("vote");
 const view = form.get("view");
-const vote =
-  submittedVote === null || submittedVote === "null"
-    ? null
-    : Number(submittedVote);
 
-if (!gameId) {
-  return new Response("Missing game_id", { status: 400 });
+if (!Number.isInteger(gameId) || gameId <= 0) {
+  return new Response("Missing or invalid game_id", { status: 400 });
 }
 
-// Toggle: re-clicking the user's current vote clears it (sets null).
-let nextVote = vote;
-if (vote !== null) {
-  const { data: existing, error } = await dbClient
-    .from("games_user_votes")
-    .select("vote")
-    .eq("user_id", user.id)
-    .eq("game_id", gameId)
-    .maybeSingle();
-  if (error) {
-    console.error("Error al obtener el voto:", error.message);
-    return new Response("Vote failed", { status: 500 });
-  }
-  if (existing?.vote === vote) {
-    nextVote = null;
-  }
+const parsedVote = parseVoteValue(submittedVote);
+if (!parsedVote.valid) {
+  return new Response("Invalid vote", { status: 400 });
 }
 
-const { error: upsertError } = await dbClient
-  .from("games_user_votes")
-  .upsert(
-    { user_id: user.id, game_id: gameId, vote: nextVote },
-    { onConflict: "user_id,game_id" },
-  );
-
-if (upsertError) {
-  console.error("Error upserting vote:", upsertError);
+const { game, error } = await toggleGameVote(dbClient, gameId, parsedVote.vote);
+if (error) {
   return new Response("Vote failed", { status: 500 });
 }
-
-const game = await loadGameById(dbClient, gameId, user.id);
 if (!game) {
   return new Response("Game not found", { status: 404 });
 }

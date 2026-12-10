@@ -1,7 +1,7 @@
 ---
 module: rankings
 owner_area: product
-last_verified_against_commit: 756cfc0
+last_verified_against_commit: f5a061b
 depends_on: [data-layer, query-optimization, routing-ui]
 ---
 
@@ -104,7 +104,7 @@ const { data: podium } = await supabase
   .in("rank", [1, 2, 3])
   .order("rank", { ascending: true });
 
-// 3. Assign or swap podium slot
+// 3. Assign or swap podium slot (atomic via `assign_podium_game` / `assign_podium_clip` RPCs)
 await assignPodiumGame(supabase, {
   categoryId,
   gameId,

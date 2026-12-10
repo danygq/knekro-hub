@@ -162,3 +162,14 @@ export interface GameDetailPageData {
   tags: string[];
   recent_plays: GameRecentPlay[];
 }
+
+/** Lightweight card payload returned by `loadGameCardById` and `toggleGameVote`. */
+export interface GameCardData {
+  id: number;
+  name: string;
+  cover_url: string | null;
+  vote_count: number | null;
+  avg_vote: number | null;
+  statuses: GameStatusRef[];
+  user_vote: number | null;
+}

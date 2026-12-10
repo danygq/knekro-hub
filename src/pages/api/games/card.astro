@@ -1,5 +1,5 @@
 ---
-import { loadGameById } from "@/lib/games";
+import { loadGameCardById } from "@/lib/games";
 import GameCard from "@/components/games/GameCard.astro";
 
 export const partial = true;
@@ -15,11 +15,11 @@ const user = Astro.locals.user;
 const idParam = Astro.url.searchParams.get("id");
 const gameId = Number(idParam);
 
-if (!gameId || isNaN(gameId)) {
+if (!idParam || !Number.isInteger(gameId) || gameId <= 0) {
   return new Response("Missing or invalid game id", { status: 400 });
 }
 
-const game = await loadGameById(dbClient, gameId, user?.id);
+const game = await loadGameCardById(dbClient, gameId, user?.id);
 
 if (!game) {
   return new Response("Game not found", { status: 404 });

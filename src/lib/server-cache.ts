@@ -12,6 +12,7 @@ export const CACHE_TAGS = {
   game: (gameId: number | string) => `game:${gameId}`,
   clipsCatalog: "clips:catalog",
   rankingCategories: "ranking:categories",
+  vodBackfillCooldown: "vod:backfill-cooldown",
 } as const;
 
 export interface RouteCacheHandle {
@@ -60,6 +61,61 @@ export function isVercelRuntimeCacheAvailable(): boolean {
 async function getRuntimeCache() {
   const { getCache } = await import("@vercel/functions");
   return getCache({ namespace: RUNTIME_CACHE_NAMESPACE });
+}
+
+/**
+ * Reads a single key from Vercel Runtime Cache (`knekro-hub` namespace).
+ * Returns `null` when unavailable or on error.
+ */
+export async function getRuntimeCacheValue<T>(key: string): Promise<T | null> {
+  if (!isVercelRuntimeCacheAvailable()) return null;
+
+  try {
+    const cache = await getRuntimeCache();
+    const cached = await cache.get(key);
+    return cached !== null && cached !== undefined ? (cached as T) : null;
+  } catch (err) {
+    console.error(`[server-cache] Failed reading key "${key}":`, err);
+    return null;
+  }
+}
+
+/**
+ * Writes a single key to Vercel Runtime Cache (`knekro-hub` namespace).
+ * No-ops gracefully outside Vercel or if the cache write fails.
+ */
+export async function setRuntimeCacheValue(
+  key: string,
+  value: unknown,
+  opts: RuntimeCacheOptions,
+): Promise<void> {
+  if (!isVercelRuntimeCacheAvailable()) return;
+
+  try {
+    const cache = await getRuntimeCache();
+    await cache.set(key, value, {
+      ttl: opts.ttl,
+      tags: opts.tags,
+      name: opts.name ?? key,
+    });
+  } catch (err) {
+    console.error(`[server-cache] Failed writing key "${key}":`, err);
+  }
+}
+
+/**
+ * Deletes a single key from Vercel Runtime Cache (`knekro-hub` namespace).
+ * No-ops gracefully outside Vercel or if deletion fails.
+ */
+export async function deleteRuntimeCacheValue(key: string): Promise<void> {
+  if (!isVercelRuntimeCacheAvailable()) return;
+
+  try {
+    const cache = await getRuntimeCache();
+    await cache.delete(key);
+  } catch (err) {
+    console.error(`[server-cache] Failed deleting key "${key}":`, err);
+  }
 }
 
 /**

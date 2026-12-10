@@ -19,9 +19,9 @@ import {
 import { isIgnoredTwitchCategory } from "./twitch/constants.ts";
 import { CACHE_TAGS, withRuntimeCache } from "./server-cache.ts";
 import {
-  backfillMissingStreamVods,
   buildTwitchSegmentUrl,
   buildTwitchStreamUrl,
+  scheduleMissingStreamVodsBackfill,
 } from "./twitch/vods.ts";
 
 /**
@@ -223,7 +223,7 @@ export async function loadStreamsForCalendar(
   const streamsByDate = new Map<string, StreamWithActivities[]>();
 
   if (Array.isArray(data)) {
-    await backfillMissingStreamVods(data);
+    scheduleMissingStreamVodsBackfill(data);
 
     for (const raw of data) {
       const stream = mapRawStream(raw);
@@ -288,7 +288,7 @@ export async function loadStreamById(
 
   if (!data) return null;
 
-  await backfillMissingStreamVods([data as any]);
+  scheduleMissingStreamVodsBackfill([data as any]);
 
   return mapRawStream(data);
 }

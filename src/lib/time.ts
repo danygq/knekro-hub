@@ -87,6 +87,84 @@ export function getStreamMadridEpoch(
   return null;
 }
 
+function getMadridPseudoUtcMs(date: Date): number {
+  const parts = madridDateTimeFormatter.formatToParts(date);
+  const get = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value ?? "0");
+  const hour = get("hour") === 24 ? 0 : get("hour");
+  return Date.UTC(
+    get("year"),
+    get("month") - 1,
+    get("day"),
+    hour,
+    get("minute"),
+    get("second"),
+    date.getUTCMilliseconds(),
+  );
+}
+
+/**
+ * Converts a naive Europe/Madrid wall-clock timestamp (e.g. `games.last_played_at`, `streams.started_at`)
+ * into an accurate UTC ISO-8601 string accounting for CET (+01:00) and CEST (+02:00).
+ * Already timezone-aware strings (e.g. `timestamptz` `created_at`) are normalized directly to UTC ISO.
+ */
+export function madridDateTimeToUtcIso(
+  val: string | null | undefined,
+): string | null {
+  if (!val) return null;
+  const trimmed = val.trim();
+  if (!trimmed) return null;
+
+  if (/(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(trimmed)) {
+    const normalized = trimmed
+      .replace(" ", "T")
+      .replace(/([+-]\d{2})$/, "$1:00");
+    const parsed = new Date(normalized);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+
+  const match = trimmed.match(
+    /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/,
+  );
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6] ?? "0");
+  const ms = match[7] ? Number(match[7].slice(0, 3).padEnd(3, "0")) : 0;
+
+  if (hour > 23 || minute > 59 || second > 59) return null;
+
+  const targetPseudoUtc = Date.UTC(
+    year,
+    month - 1,
+    day,
+    hour,
+    minute,
+    second,
+    ms,
+  );
+  const check = new Date(targetPseudoUtc);
+  if (
+    Number.isNaN(check.getTime()) ||
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const offset1 = getMadridPseudoUtcMs(check) - targetPseudoUtc;
+  const candidate = new Date(targetPseudoUtc - offset1);
+  const offset2 = getMadridPseudoUtcMs(candidate) - candidate.getTime();
+  const finalDate = new Date(targetPseudoUtc - offset2);
+
+  return Number.isNaN(finalDate.getTime()) ? null : finalDate.toISOString();
+}
+
 /**
  * Formats stream started_at time in Spain wall-clock time (HH:mm).
  * Example: "17:36"

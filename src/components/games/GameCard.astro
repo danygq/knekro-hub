@@ -1,7 +1,7 @@
 ---
 import VoteOverlay from "./VoteOverlay.astro";
 import { formatAvg } from "@/lib/games.ts";
-import type { GameDetailPageData, GameDetails } from "@/types";
+import type { GameCardData, GameDetailPageData, GameDetails } from "@/types";
 import GameStatusBadge from "./GameStatusBadge.astro";
 import GameUserVoteBadge from "./GameUserVoteBadge.astro";
 import GameCommunityVotesBadge from "./GameCommunityVotesBadge.astro";
@@ -9,7 +9,7 @@ import GameRefreshButton from "./GameRefreshButton.astro";
 import GameCover from "@/components/games/GameCover.astro";
 
 interface Props {
-  game: GameDetails | GameDetailPageData;
+  game: GameDetails | GameDetailPageData | GameCardData;
   loggedIn: boolean;
   loading?: "lazy" | "eager";
 }

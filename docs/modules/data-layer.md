@@ -1,7 +1,7 @@
 ---
 module: data-layer
 owner_area: backend
-last_verified_against_commit: 756cfc0
+last_verified_against_commit: f5a061b
 depends_on: []
 ---
 
@@ -416,6 +416,9 @@ Full SQL definitions and detailed parameter contracts live in [`data-layer-rpcs.
 | `get_recent_games_v2`          | `lib/games.ts` (`loadRecentGames`)              | `p_limit` most recently played games for `/` with multi-statuses and optional `user_vote`              |
 | `get_clips`                    | `lib/clips.ts` (`fetchClips`)                   | Paginated `/clips` & `/ranking/clips` search, dedup collapse, ranking eligibility, hidden guard        |
 | `get_clip_filter_options`      | `lib/clips.ts` (`loadClipFilterOptions`)        | Scoped `{ years, months, games }` facets with clip counts                                              |
+| `toggle_game_vote`             | `lib/games.ts` (`toggleGameVote`)               | Atomic vote toggle/upsert on `games_user_votes` returning lightweight `GameCardData`                   |
+| `assign_podium_game`           | `lib/ranking.ts` (`assignPodiumGame`)           | Transactional swap/replace/move/insert on `ranking_items`                                              |
+| `assign_podium_clip`           | `lib/rankingClips.ts` (`assignPodiumClip`)      | Transactional swap/replace/move/insert on `ranking_clip_items`                                         |
 
 ## Clients
 

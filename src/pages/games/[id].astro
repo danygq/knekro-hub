@@ -29,17 +29,19 @@ if (
 const dbClient = Astro.locals.supabase;
 const user = Astro.locals.user;
 
-const game = await loadGameById(dbClient, gameId, user?.id, {
-  backfillVods: true,
-});
+const [game, canEdit] = await Promise.all([
+  loadGameById(dbClient, gameId, user?.id, {
+    backfillVods: true,
+  }),
+  user
+    ? userHasAnyRole(dbClient, user.id, ["owner", "manager"])
+    : Promise.resolve(false),
+]);
 
 if (!game) {
   return Astro.rewrite("/404");
 }
 
-const canEdit = user
-  ? await userHasAnyRole(dbClient, user.id, ["owner", "manager"])
-  : false;
 const statuses = canEdit ? await loadGameStatuses(dbClient) : [];
 ---
 
