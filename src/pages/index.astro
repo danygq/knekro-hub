@@ -9,6 +9,7 @@ import {
   formatStreamElapsedTime,
   formatStreamDate,
 } from "@/lib/time";
+import { MessageSquare } from "@lucide/astro";
 
 Astro.cache.set(false);
 
@@ -52,6 +53,7 @@ const lastStreamFormatted = latestStream?.started_at
   description="Hub de la comunidad de Knekro: directos de Twitch en vivo, biblioteca de juegos jugados, votaciones y estadísticas de la comunidad."
 >
   <Fragment slot="head">
+    <link rel="preconnect" href="https://images.igdb.com" crossorigin />
     <script
       type="application/ld+json"
       set:html={JSON.stringify({
@@ -119,6 +121,7 @@ const lastStreamFormatted = latestStream?.started_at
           <div class="aspect-video bg-(--knk-surface) overflow-hidden border border-(--knk-line)">
             <iframe
               id="twitch-player"
+              title="Reproductor en directo de Knekro en Twitch"
               allowfullscreen
               class="border-0 w-full h-full"
             ></iframe>
@@ -148,7 +151,39 @@ const lastStreamFormatted = latestStream?.started_at
             Twitch
           </span>
         </div>
-        <iframe id="twitch-chat" class="flex-1 w-full border-0"></iframe>
+        {!isLive && (
+          <div
+            id="twitch-chat-facade"
+            class="flex-1 flex flex-col items-center justify-center gap-4 p-6 text-center knk-grid-bg"
+          >
+            <div class="size-12 rounded-xs bg-(--knk-twitch)/15 border border-(--knk-twitch)/35 flex items-center justify-center text-(--knk-twitch)">
+              <MessageSquare class="size-6" />
+            </div>
+            <div class="space-y-1.5 max-w-xs">
+              <p class="font-(--font-display) text-base font-semibold text-(--knk-text)">
+                El directo está desconectado
+              </p>
+              <p class="text-xs text-(--knk-text-muted) leading-relaxed">
+                Carga el chat bajo demanda para evitar descargar Twitch hasta
+                que quieras saludar a los Offliners.
+              </p>
+            </div>
+            <button
+              id="twitch-chat-load-btn"
+              type="button"
+              class="knk-notch inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold bg-(--knk-twitch) hover:bg-(--knk-twitch-hover) text-white transition-colors cursor-pointer"
+            >
+              Abrir chat de Offliners
+            </button>
+          </div>
+        )}
+        <iframe
+          id="twitch-chat"
+          title="Chat de Twitch de Knekro"
+          data-chat-mode={isLive ? "lazy" : "click"}
+          class="flex-1 w-full border-0"
+          hidden={!isLive}
+        ></iframe>
       </div>
     </aside>
 
@@ -182,7 +217,52 @@ const lastStreamFormatted = latestStream?.started_at
         "twitch-chat",
       ) as HTMLIFrameElement | null;
       if (chatIframe) {
-        chatIframe.src = `https://www.twitch.tv/embed/knekro/chat?parent=${hostname}&darkpopout`;
+        const chatUrl = `https://www.twitch.tv/embed/knekro/chat?parent=${hostname}&darkpopout`;
+        const loadChat = () => {
+          if (chatIframe.dataset.loaded === "true") return;
+          chatIframe.dataset.loaded = "true";
+          chatIframe.src = chatUrl;
+        };
+
+        const mode = chatIframe.dataset.chatMode;
+        if (mode === "click") {
+          const loadBtn = document.getElementById("twitch-chat-load-btn");
+          const facade = document.getElementById("twitch-chat-facade");
+          loadBtn?.addEventListener(
+            "click",
+            () => {
+              loadChat();
+              chatIframe.hidden = false;
+              facade?.remove();
+            },
+            { once: true },
+          );
+        } else {
+          const scheduleChatLoad = () => {
+            if (typeof window.requestIdleCallback === "function") {
+              window.requestIdleCallback(() => loadChat(), { timeout: 2500 });
+            } else {
+              setTimeout(loadChat, 300);
+            }
+          };
+
+          if (typeof window.IntersectionObserver === "function") {
+            const observer = new IntersectionObserver(
+              (entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) {
+                  observer.disconnect();
+                  scheduleChatLoad();
+                }
+              },
+              { rootMargin: "200px" },
+            );
+            observer.observe(chatIframe);
+          } else if (document.readyState === "complete") {
+            scheduleChatLoad();
+          } else {
+            addEventListener("load", scheduleChatLoad, { once: true });
+          }
+        }
       }
 
       const timerContainer = document.getElementById("stream-live-timer");

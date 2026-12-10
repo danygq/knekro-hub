@@ -2,12 +2,21 @@
 
 body {
   font-family: var(--font-body), sans-serif;
+  font-size-adjust: from-font;
   background-image: radial-gradient(
     ellipse 80% 50% at 50% -10%,
     color-mix(in srgb, var(--knk-primary) 7%, transparent),
     transparent
   );
   background-repeat: no-repeat;
+}
+
+h1,
+h2,
+h3,
+h4,
+.knk-eyebrow {
+  font-size-adjust: from-font;
 }
 
 ::selection {

@@ -131,7 +131,8 @@ const nextOffset = offset + limit;
     categoryId={categoryId}
     year={podiumYear}
     canModerate={canModerate}
-    loading={offset === 0 && index < 6 ? "eager" : "lazy"}
+    loading={offset === 0 && index < 4 ? "eager" : "lazy"}
+    fetchpriority={offset === 0 && index < 2 ? "high" : undefined}
   />
 ))}
 

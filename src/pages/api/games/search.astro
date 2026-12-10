@@ -76,7 +76,8 @@ const nextOffset = offset + limit;
   <GameCard
     game={game}
     loggedIn={!!user}
-    loading={offset === 0 && index < 10 ? "eager" : "lazy"}
+    loading={offset === 0 && index < 6 ? "eager" : "lazy"}
+    fetchpriority={offset === 0 && index < 2 ? "high" : undefined}
   />
 ))}
 {hasMore && <InfiniteScrollSentinel offset={nextOffset} limit={limit} />}

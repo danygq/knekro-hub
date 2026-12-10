@@ -1,7 +1,7 @@
 ---
 import type { MonthlyGameRankingItem } from "@/types/streams";
+import { getIgdbCoverVariant } from "@/lib/images";
 import { Clock, Star, Tv, ChevronRight, Gamepad2 } from "@lucide/astro";
-import Image from "astro/components/Image.astro";
 
 interface Props {
   games: MonthlyGameRankingItem[];
@@ -49,13 +49,14 @@ const { games } = Astro.props;
               aria-hidden="true"
             >
               {game.cover_url ? (
-                <Image
-                  src={game.cover_url}
-                  alt={game.game_name + " cover"}
-                  width={40}
-                  height={56}
+                <img
+                  src={getIgdbCoverVariant(game.cover_url, "small")}
+                  alt={`${game.game_name} cover`}
+                  width="40"
+                  height="56"
                   class="w-10 h-14 object-cover rounded-xs border border-(--knk-line) shrink-0 bg-(--knk-surface-2)"
                   loading="lazy"
+                  decoding="async"
                 />
               ) : (
                 <div class="w-10 h-14 rounded-xs bg-(--knk-surface-2) border border-(--knk-line) flex items-center justify-center shrink-0 text-(--knk-text-faint)">

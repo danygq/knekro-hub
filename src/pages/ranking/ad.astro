@@ -41,6 +41,12 @@ const {
   title={`Ranking ${category.name} ${year}`}
   description={`Votación y ranking de ${category.name} ${year} en Knekro Hub.`}
 >
+  <link
+    slot="head"
+    rel="preconnect"
+    href="https://images.igdb.com"
+    crossorigin
+  />
   <RankingSectionLayout
     category={category}
     year={year}

@@ -9,9 +9,10 @@ interface Props {
   categoryId: number;
   year: number;
   loading?: "lazy" | "eager";
+  fetchpriority?: "high" | "low";
 }
 
-const { game, categoryId, year, loading = "lazy" } = Astro.props;
+const { game, categoryId, year, loading = "lazy", fetchpriority } = Astro.props;
 ---
 
 <article
@@ -20,7 +21,12 @@ const { game, categoryId, year, loading = "lazy" } = Astro.props;
   data-game-name={game.name}
 >
   <div class="relative bg-(--knk-surface-2) knk-grid-bg overflow-hidden aspect-2/3">
-    <GameCover coverUrl={game.cover_url} name={game.name} loading={loading} />
+    <GameCover
+      coverUrl={game.cover_url}
+      name={game.name}
+      loading={loading}
+      fetchpriority={fetchpriority}
+    />
     <GameStatusBadge statuses={game.statuses} />
     <RankingMedalOverlay gameId={game.id} categoryId={categoryId} year={year} />
   </div>

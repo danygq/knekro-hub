@@ -493,3 +493,9 @@
 .knk-ranking-clip-card:active {
   cursor: grabbing;
 }
+
+/* Defer rendering of below-the-fold ranking game cards without delaying LCP */
+#ranking-games-grid > .knk-game-card:nth-child(n + 7) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px auto 446px;
+}

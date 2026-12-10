@@ -20,9 +20,10 @@ import {
 interface Props {
   clip: ClipItem;
   loading?: "lazy" | "eager";
+  fetchpriority?: "high" | "low";
 }
 
-const { clip, loading = "lazy" } = Astro.props;
+const { clip, loading = "lazy", fetchpriority } = Astro.props;
 
 const viewCountLabel = formatClipViews(clip.view_count);
 const durationLabel = formatClipDuration(clip.duration);
@@ -64,7 +65,10 @@ const modalPayload = JSON.stringify({
     <img
       src={clip.thumbnail_url}
       alt={clip.title}
+      width="480"
+      height="272"
       loading={loading}
+      fetchpriority={fetchpriority}
       decoding="async"
       class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
     />

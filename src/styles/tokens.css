@@ -1,11 +1,10 @@
-/* Design tokens: --knk-* CSS variables + fonts. Imported via src/styles/global.css.
+/* Design tokens: --knk-* CSS variables. Imported via src/styles/global.css.
    Organization (inspired by Radix UI / Tailwind color scales):
    - Neutral bg/text tokens (existing, backward compatible)
    - Color scales (50-950): red, orange, amber, green, blue, purple
    - Semantic status colors: success, danger, warning, info
    - Brand colors: primary, secondary
-   - Extended bg/text variants
-   - Fonts */
+   - Extended bg/text variants */
 
 :root {
   /* ── Neutral bg / surface / line tokens (existing) ── */
@@ -157,8 +156,4 @@
   --knk-text-inverse: var(--knk-bg);
   --knk-text-link: var(--knk-blue-400);
   --knk-text-link-hover: var(--knk-blue-300);
-
-  /* ── Fonts ── */
-  --font-display: "Space Grotesk", sans-serif;
-  --font-body: "Inter", system-ui, sans-serif;
 }

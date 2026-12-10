@@ -1,5 +1,6 @@
 ---
 import type { StreamActivitySegment } from "@/types/streams";
+import { getIgdbCoverVariant } from "@/lib/images";
 import { ChevronRight, Play, Star, Tv } from "@lucide/astro";
 
 interface Props {
@@ -63,10 +64,13 @@ const { segments } = Astro.props;
             <div class="flex items-center gap-3 min-w-0">
               {segment.cover_url ? (
                 <img
-                  src={segment.cover_url}
+                  src={getIgdbCoverVariant(segment.cover_url, "small")}
                   alt={segment.game_name ?? "Carátula del juego"}
+                  width="40"
+                  height="56"
                   class="w-10 h-14 object-cover rounded-xs border border-(--knk-line) shrink-0 bg-(--knk-surface)"
                   loading="lazy"
+                  decoding="async"
                 />
               ) : (
                 <div class="w-10 h-14 rounded-xs bg-(--knk-surface) border border-(--knk-line) flex items-center justify-center shrink-0">
