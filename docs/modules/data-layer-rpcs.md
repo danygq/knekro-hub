@@ -1,7 +1,7 @@
 ---
 module: data-layer-rpcs
 owner_area: backend
-last_verified_against_commit: 1ccbd29
+last_verified_against_commit: 756cfc0
 depends_on: [data-layer, query-optimization]
 ---
 
@@ -9,158 +9,25 @@ depends_on: [data-layer, query-optimization]
 
 Confirmed Postgres RPC definitions and call contracts used by `knekro-hub`. See [`data-layer.md`](data-layer.md) for table DDLs, triggers, clients, and environment variables, and [`../QUERY_OPTIMIZATION.md`](../QUERY_OPTIMIZATION.md) before modifying queries.
 
-## `get_user_games` / `get_user_games_v2`
+## `get_user_games_v2`
 
 ```sql
-create extension if not exists pg_trgm;
+create extension if not exists pg_trgm with schema extensions;
 
-create or replace function get_user_games(
-  p_user_id uuid default null,
-  p_search text default '',
-  p_inc_status bigint[] default '{}',
-  p_exc_status bigint[] default '{}',
-  p_inc_tags bigint[] default '{}',
-  p_exc_tags bigint[] default '{}',
-  p_sort text default 'name_asc',
-  p_limit int default 24,
-  p_offset int default 0,
-  p_tag_mode text default 'and',
-  p_scope_status bigint[] default '{}',
-  p_scope_tags bigint[] default '{}',
-  p_scope_tag_mode text default 'any'
-)
-returns table (
-  id bigint,
-  name text,
-  cover_url text,
-  vote_count int,
-  avg_vote numeric,
-  game_status_id bigint,
-  status_name text,
-  user_vote smallint,
-  total_count bigint
-) language sql stable
-set search_path to 'public' as $$
-  with filtered as (
-    select
-      g.id,
-      g.name,
-      g.cover_url,
-      g.vote_count,
-      g.avg_vote,
-      g.game_status_id,
-      gs.name as status_name,
-      v.vote as user_vote,
-      g.last_played_at,
-      count(*) over() as total_count
-    from games g
-    left join game_status gs
-      on gs.id = g.game_status_id
-    left join games_user_votes v
-      on v.game_id = g.id
-      and p_user_id is not null
-      and v.user_id = p_user_id
-    where
-      -- Search matching (safe against NULL, empty, or whitespace)
-      (coalesce(trim(p_search), '') = '' or g.name ilike '%' || trim(p_search) || '%')
-      -- Base pool scope: status
-      and (
-        coalesce(cardinality(p_scope_status), 0) = 0
-        or g.game_status_id = any(p_scope_status)
-      )
-      -- Base pool scope: tags (ANY/OR or AND)
-      and (
-        coalesce(cardinality(p_scope_tags), 0) = 0
-        or (
-          case when lower(coalesce(p_scope_tag_mode, 'any')) in ('any', 'or')
-            then exists (
-              select 1 from games_tags gt
-              where gt.game_id = g.id
-                and gt.tag_id = any(p_scope_tags)
-            )
-            else (
-              select count(distinct gt.tag_id)
-              from games_tags gt
-              where gt.game_id = g.id
-                and gt.tag_id = any(p_scope_tags)
-            ) = (select count(distinct x) from unnest(p_scope_tags) as x)
-          end
-        )
-      )
-      -- Included status filter (safe against NULL and empty arrays)
-      and (
-        coalesce(cardinality(p_inc_status), 0) = 0
-        or g.game_status_id = any(p_inc_status)
-      )
-      -- Excluded status filter (safe against NULL array, empty array, and NULL game_status_id)
-      and (
-        coalesce(cardinality(p_exc_status), 0) = 0
-        or g.game_status_id is null
-        or not (g.game_status_id = any(p_exc_status))
-      )
-      -- Included tags filter (supports AND vs OR/ANY matching via p_tag_mode)
-      and (
-        coalesce(cardinality(p_inc_tags), 0) = 0
-        or (
-          case when lower(coalesce(p_tag_mode, 'and')) in ('any', 'or')
-            then exists (
-              select 1 from games_tags gt
-              where gt.game_id = g.id
-                and gt.tag_id = any(p_inc_tags)
-            )
-            else (
-              select count(distinct gt.tag_id)
-              from games_tags gt
-              where gt.game_id = g.id
-                and gt.tag_id = any(p_inc_tags)
-            ) = cardinality(p_inc_tags)
-          end
-        )
-      )
-      -- Excluded tags filter (Anti-join: game must NOT carry any specified tag)
-      and (
-        coalesce(cardinality(p_exc_tags), 0) = 0
-        or not exists (
-          select 1 from games_tags gt
-          where gt.game_id = g.id
-            and gt.tag_id = any(p_exc_tags)
-        )
-      )
-  )
-  select
-    id,
-    name,
-    cover_url,
-    vote_count,
-    avg_vote,
-    game_status_id,
-    status_name,
-    user_vote,
-    total_count
-  from filtered
-  order by
-    case when p_sort = 'name_asc' then lower(name) end asc,
-    case when p_sort = 'name_desc' then lower(name) end desc,
-    case when p_sort = 'community_desc' then avg_vote end desc nulls last,
-    case when p_sort = 'community_asc' then avg_vote end asc nulls last,
-    case when p_sort = 'user_vote_desc' then user_vote end desc nulls last,
-    case when p_sort = 'user_vote_asc' then user_vote end asc nulls last,
-    case when p_sort = 'last_played_desc' then last_played_at end desc nulls last,
-    id asc
-  limit least(coalesce(p_limit, 24), 100)
-  offset greatest(coalesce(p_offset, 0), 0);
-$$;
-```
-
-- `get_user_games_v2`: Powers `/games` library catalog searches and the ranking assignable game pool search (both via `fetchGames()` in `src/lib/games.ts`), returning `statuses json` (`[{ id, name }]`) per game and accelerated by `idx_games_name_trgm`, `idx_games_last_played_at`, and `idx_games_statuses_status_id`. Supports independent category base scoping (`p_scope_status` with ANY matching, `p_scope_tags`, `p_scope_tag_mode`), user-selected status filters (`p_inc_status` with OR matching, `p_exc_status` anti-join), tag/genre filters (configurable AND vs ANY/OR matching for inclusion via `p_tag_mode`, anti-join for exclusion), multi-column sorting (case-insensitive `lower(name)`, personal user votes with `NULLS LAST`, and stream recency `last_played_desc`/`last_played_asc` with `NULLS LAST`), and bounded DB-level pagination — all in a single RPC call. `loadRankingSearchGames` in `src/lib/ranking.ts` delegates to `fetchGames`.
-- `get_scoped_game_filters(p_scope_status bigint[], p_scope_tags bigint[], p_scope_tag_mode text)`: Computes exact status and tag filter counts strictly within a category-scoped game pool via `games_statuses` and `games_tags` (`loadGameFilterOptions` in `src/lib/games.ts`) so ranking filter panels display accurate pool-scoped badge numbers.
-
-## `get_game_by_id_v3` / `get_game_by_id_v4`
-
-```sql
-create or replace function public.get_game_by_id_v3(
-  p_game_id bigint,
-  p_user_id uuid default null
+create or replace function public.get_user_games_v2(
+  p_user_id uuid default null::uuid,
+  p_search text default ''::text,
+  p_inc_status bigint[] default '{}'::bigint[],
+  p_exc_status bigint[] default '{}'::bigint[],
+  p_inc_tags bigint[] default '{}'::bigint[],
+  p_exc_tags bigint[] default '{}'::bigint[],
+  p_sort text default 'name_asc'::text,
+  p_limit integer default 24,
+  p_offset integer default 0,
+  p_tag_mode text default 'and'::text,
+  p_scope_status bigint[] default '{}'::bigint[],
+  p_scope_tags bigint[] default '{}'::bigint[],
+  p_scope_tag_mode text default 'any'::text
 )
 returns table (
   id bigint,
@@ -168,8 +35,183 @@ returns table (
   cover_url text,
   vote_count integer,
   avg_vote numeric,
-  game_status_id bigint,
-  status_name text,
+  statuses json,
+  user_vote smallint,
+  total_count bigint
+)
+language sql
+stable
+set search_path to 'public'
+as $function$
+  with filtered as (
+    select
+      g.id,
+      g.name,
+      g.cover_url,
+      g.vote_count,
+      g.avg_vote,
+      v.vote as user_vote,
+      g.last_played_at,
+      count(*) over() as total_count
+    from public.games g
+    left join public.games_user_votes v
+      on v.game_id = g.id
+      and p_user_id is not null
+      and v.user_id = p_user_id
+    where
+      -- Search matching
+      (coalesce(trim(p_search), '') = '' or g.name ilike '%' || trim(p_search) || '%')
+      -- Base pool scope: status (ANY)
+      and (
+        coalesce(cardinality(p_scope_status), 0) = 0
+        or exists (
+          select 1
+          from public.games_statuses gs
+          where gs.game_id = g.id
+            and gs.status_id = any(p_scope_status)
+        )
+      )
+      -- Base pool scope: tags (ANY/OR or AND)
+      and (
+        coalesce(cardinality(p_scope_tags), 0) = 0
+        or (
+          case when lower(coalesce(p_scope_tag_mode, 'any')) in ('any', 'or')
+            then exists (
+              select 1 from public.games_tags gt
+              where gt.game_id = g.id
+                and gt.tag_id = any(p_scope_tags)
+            )
+            else (
+              select count(distinct gt.tag_id)
+              from public.games_tags gt
+              where gt.game_id = g.id
+                and gt.tag_id = any(p_scope_tags)
+            ) = (select count(distinct x) from unnest(p_scope_tags) as x)
+          end
+        )
+      )
+      -- User included status filter (OR semantics)
+      and (
+        coalesce(cardinality(p_inc_status), 0) = 0
+        or exists (
+          select 1
+          from public.games_statuses gs
+          where gs.game_id = g.id
+            and gs.status_id = any(p_inc_status)
+        )
+      )
+      -- User excluded status filter (anti-join: preserves games without matching excluded status)
+      and (
+        coalesce(cardinality(p_exc_status), 0) = 0
+        or not exists (
+          select 1
+          from public.games_statuses gs
+          where gs.game_id = g.id
+            and gs.status_id = any(p_exc_status)
+        )
+      )
+      -- User included tags filter (AND vs ANY/OR)
+      and (
+        coalesce(cardinality(p_inc_tags), 0) = 0
+        or (
+          case when lower(coalesce(p_tag_mode, 'and')) in ('any', 'or')
+            then exists (
+              select 1 from public.games_tags gt
+              where gt.game_id = g.id
+                and gt.tag_id = any(p_inc_tags)
+            )
+            else (
+              select count(distinct gt.tag_id)
+              from public.games_tags gt
+              where gt.game_id = g.id
+                and gt.tag_id = any(p_inc_tags)
+            ) = (select count(distinct x) from unnest(p_inc_tags) as x)
+          end
+        )
+      )
+      -- User excluded tags filter
+      and (
+        coalesce(cardinality(p_exc_tags), 0) = 0
+        or not exists (
+          select 1 from public.games_tags gt
+          where gt.game_id = g.id
+            and gt.tag_id = any(p_exc_tags)
+        )
+      )
+  ),
+  paged as (
+    select
+      s.id,
+      s.name,
+      s.cover_url,
+      s.vote_count,
+      s.avg_vote,
+      s.user_vote,
+      s.total_count,
+      row_number() over () as rn
+    from (
+      select
+        id,
+        name,
+        cover_url,
+        vote_count,
+        avg_vote,
+        user_vote,
+        total_count
+      from filtered
+      order by
+        case when p_sort = 'name_asc' then lower(name) end asc,
+        case when p_sort = 'name_desc' then lower(name) end desc,
+        case when p_sort = 'community_desc' then avg_vote end desc nulls last,
+        case when p_sort = 'community_asc' then avg_vote end asc nulls last,
+        case when p_sort = 'user_vote_desc' then user_vote end desc nulls last,
+        case when p_sort = 'user_vote_asc' then user_vote end asc nulls last,
+        case when p_sort = 'last_played_desc' then last_played_at end desc nulls last,
+        case when p_sort = 'last_played_asc' then last_played_at end asc nulls last,
+        id asc
+      limit least(coalesce(p_limit, 24), 100)
+      offset greatest(coalesce(p_offset, 0), 0)
+    ) s
+  )
+  select
+    p.id,
+    p.name,
+    p.cover_url,
+    p.vote_count,
+    p.avg_vote,
+    coalesce(
+      (
+        select json_agg(json_build_object('id', s.id, 'name', s.name) order by s.name asc)
+        from public.games_statuses gs
+        join public.game_status s on s.id = gs.status_id
+        where gs.game_id = p.id
+      ),
+      '[]'::json
+    ) as statuses,
+    p.user_vote,
+    p.total_count
+  from paged p
+  order by p.rn;
+$function$;
+```
+
+- `get_user_games_v2`: Powers `/games` library catalog searches and the ranking assignable game pool search (both via `fetchGames()` in `src/lib/games.ts`), returning `statuses json` (`[{ id, name }]`) per game and accelerated by `idx_games_name_trgm`, `idx_games_last_played_at`, and `idx_games_statuses_status_id`. Supports independent category base scoping (`p_scope_status` with ANY matching, `p_scope_tags`, `p_scope_tag_mode`), user-selected status filters (`p_inc_status` with OR matching, `p_exc_status` anti-join), tag/genre filters (configurable AND vs ANY/OR matching for inclusion via `p_tag_mode`, anti-join for exclusion), multi-column sorting (case-insensitive `lower(name)`, personal user votes with `NULLS LAST`, and stream recency `last_played_desc`/`last_played_asc` with `NULLS LAST`), and bounded DB-level pagination — all in a single RPC call. `loadRankingSearchGames` in `src/lib/ranking.ts` delegates to `fetchGames`.
+- `get_scoped_game_filters(p_scope_status bigint[], p_scope_tags bigint[], p_scope_tag_mode text)`: Computes exact status and tag filter counts strictly within a category-scoped game pool via `games_statuses` and `games_tags` (`loadGameFilterOptions` in `src/lib/games.ts`) so ranking filter panels display accurate pool-scoped badge numbers.
+
+## `get_game_by_id_v4`
+
+```sql
+create or replace function public.get_game_by_id_v4(
+  p_game_id bigint,
+  p_user_id uuid default null::uuid
+)
+returns table (
+  id bigint,
+  name text,
+  cover_url text,
+  vote_count integer,
+  avg_vote numeric,
+  statuses json,
   twitch_game_id text,
   steam_game_id bigint,
   last_played_at timestamp without time zone,
@@ -179,9 +221,8 @@ returns table (
 )
 language sql
 stable
-security invoker
 set search_path to 'public'
-as $$
+as $function$
   with target_game as (
     select
       g.id,
@@ -189,15 +230,11 @@ as $$
       g.cover_url,
       g.vote_count,
       g.avg_vote,
-      g.game_status_id,
-      gs.name as status_name,
       g.twitch_game_id,
       g.steam_game_id,
       g.last_played_at,
       uv.vote as user_vote
     from public.games g
-    left join public.game_status gs
-      on gs.id = g.game_status_id
     left join public.games_user_votes uv
       on uv.game_id = g.id
       and p_user_id is not null
@@ -286,8 +323,15 @@ as $$
     tg.cover_url,
     tg.vote_count,
     tg.avg_vote,
-    tg.game_status_id,
-    tg.status_name,
+    coalesce(
+      (
+        select json_agg(json_build_object('id', s.id, 'name', s.name) order by s.name asc)
+        from public.games_statuses gs
+        join public.game_status s on s.id = gs.status_id
+        where gs.game_id = tg.id
+      ),
+      '[]'::json
+    ) as statuses,
     tg.twitch_game_id,
     tg.steam_game_id,
     tg.last_played_at,
@@ -319,7 +363,7 @@ as $$
       '[]'::json
     ) as recent_plays
   from target_game tg;
-$$;
+$function$;
 ```
 
 - `get_game_by_id_v4`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, `statuses` (`[{ id, name }]` aggregated from `games_statuses` and `game_status`), `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 100 distinct stream broadcasts from `streams` + `twitch_channel_update` (ordered newest first), each containing the exact deduplicated `segments` (`event_timestamp`, `ended_at`, `is_current`) when that game was played during the broadcast. `loadGameById(..., { backfillVods: true })` enriches missing recent `vod_id` values via Helix and computes VOD offset timestamps (`?t=...`) for direct playback links.
@@ -333,5 +377,5 @@ $$;
 
 ## Clips RPCs
 
-- `get_clips(...)`: Paginated search & filter RPC over `public.clips` (left-joined to `public.games`), supporting search across `title`/`creator_name`, `clip_year`/`clip_month`, `game_id[]`, `is_featured`, duplicate collapsing (`p_hide_duplicates`), ranking eligibility filtering (`p_ranking_only`), hidden guard (`p_include_hidden` gated by `is_manager_or_owner()`), sorting (`views_desc`/`asc`, `recent_desc`/`asc`, `duration_desc`/`asc`, `cluster_desc`), and `total_count` window count.
+- `get_clips(...)`: Paginated search & filter RPC over `public.clips` (left-joined to `public.games`), supporting search across `title`/`creator_name`, `clip_year`/`clip_month`, `game_id[]`, `is_featured`, duplicate collapsing (`p_hide_duplicates`), ranking eligibility filtering (`p_ranking_only`), hidden guard (`p_include_hidden` gated by `(select private.is_manager_or_owner())`), sorting (`views_desc`/`asc`, `recent_desc`/`asc`, `duration_desc`/`asc`, `cluster_desc`), and `total_count` window count.
 - `get_clip_filter_options(p_year smallint default null, p_ranking_only boolean default false, p_hide_duplicates boolean default true)`: Returns `{ years, months, games }` facets with exact counts scoped to visible non-deleted clips.

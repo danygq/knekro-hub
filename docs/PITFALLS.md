@@ -1,7 +1,7 @@
 ---
 module: pitfalls
 owner_area: repo-wide
-last_verified_against_commit: b440ad9
+last_verified_against_commit: 756cfc0
 depends_on: [architecture, data-layer, integrations]
 ---
 
@@ -18,7 +18,7 @@ High-signal rules verified in source. Check this before editing timestamps, DB w
    - `tags.games_with_this_tag` is updated by `trigger_update_game_tag_count` on `games_tags`.
 
 3. **Multi-status model uses `games_statuses` + audit logging.**
-   Games can hold multiple statuses via `games_statuses` (not only legacy `games.game_status_id`). Admin status edits via `POST /api/games/status` enforce a minimum of 1 status and append an entry to `audit_logs`. New games auto-created by `reconcileGame` must insert `status_id = 11` (`EN PROGRESO`) into `games_statuses`.
+   Games can hold multiple statuses via `games_statuses`. Admin status edits via `POST /api/games/status` enforce a minimum of 1 status and append an entry to `audit_logs`. New games auto-created by `reconcileGame` must insert `status_id = 11` (`EN PROGRESO`) into `games_statuses`.
 
 4. **Strict Supabase query discipline.**
    Never use `select("*")` (see [`QUERY_OPTIMIZATION.md`](QUERY_OPTIMIZATION.md)). Always name explicit columns and add `.order("id", { ascending: true })` (or a deterministic tie-breaker) when sorting by nullable or non-unique columns such as `avg_vote`, `user_vote`, or `display_order`.
