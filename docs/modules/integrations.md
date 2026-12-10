@@ -1,7 +1,7 @@
 ---
 module: integrations
 owner_area: backend
-last_verified_against_commit: b440ad9
+last_verified_against_commit: f5a061b
 depends_on: [data-layer]
 ---
 
@@ -37,7 +37,7 @@ Triggered on `stream.online` and `channel.update`:
   1. **Primary (`src/lib/igdb.ts`):** `fetchIgdbCover` authenticates via `getTwitchAppAccessToken` (`TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET`), queries `POST https://api.igdb.com/v4/games`, and returns `https://images.igdb.com/igdb/image/upload/t_cover_big/{image_id}.webp`.
   2. **Fallback (`src/lib/steamgriddb.ts`):** `fetchSgdbCover` queries SteamGridDB autocomplete + `600x900` grids using `STEAMGRIDDB_API_KEY` (skipped gracefully if unset).
 - **Steam tags (`src/lib/steam-tags.ts`):** `syncGameTags` searches the Steam Store API, ranks candidates with `getTitleSimilarity` (Levenshtein on normalized titles + Roman numeral normalization), scrapes Spanish store tags from `https://store.steampowered.com/app/{appId}/`, and upserts `tags` + `games_tags` (also reused by `POST /api/games/steam`).
-- **VOD backfill (`src/lib/twitch/vods.ts`):** `resolveAndPersistStreamVod` queries Helix `GET /helix/videos` via `findHelixVodIdForStream` and persists `streams.vod_id` (`loadGameById(..., { backfillVods: true })` also lazily backfills recent VODs within the 65-day Twitch retention window).
+- **VOD backfill (`src/lib/twitch/vods.ts`):** `resolveAndPersistStreamVod` queries Helix `GET /helix/videos` via `findHelixVodIdForStream` and persists `streams.vod_id`. SSR loaders (`loadGameById`, `loadStreamsForCalendar`, `loadStreamById`) trigger `scheduleMissingStreamVodsBackfill`, which runs `backfillMissingStreamVods` asynchronously via `@vercel/functions` `waitUntil()` (capped at `maxPages: 1` for streams `< 14` days old, with retry cooldowns persisted in Vercel Runtime Cache `knekro-hub`).
 
 ## 3. Twitch Clips Pipeline & GitHub Actions
 

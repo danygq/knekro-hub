@@ -356,7 +356,7 @@ export async function loadRankingSearchGames(
 
 /**
  * Assigns a game to a podium rank (1 = Gold, 2 = Silver, 3 = Bronze) for a given category, year, and user.
- * Handles removing any existing game in that rank or moving the game if already placed.
+ * Executes atomically in a single `assign_podium_game` RPC transaction.
  */
 export async function assignPodiumGame(
   client: SupabaseClient,
@@ -368,7 +368,7 @@ export async function assignPodiumGame(
     userId: string;
   },
 ): Promise<{ success: boolean; error?: string }> {
-  const { categoryId, gameId, rank, year, userId } = params;
+  const { categoryId, gameId, rank, year } = params;
 
   if (![1, 2, 3].includes(rank)) {
     return {
@@ -377,78 +377,11 @@ export async function assignPodiumGame(
     };
   }
 
-  // 1. Check if the game is already placed by this user in this podium
-  const { data: existingGamePlacement } = await client
-    .from("ranking_items")
-    .select("id, rank")
-    .eq("user_id", userId)
-    .eq("category_id", categoryId)
-    .eq("year", year)
-    .eq("game_id", gameId)
-    .maybeSingle();
-
-  // 2. Check if another game occupies target rank for this user
-  const { data: existingRankItem } = await client
-    .from("ranking_items")
-    .select("id, game_id")
-    .eq("user_id", userId)
-    .eq("category_id", categoryId)
-    .eq("year", year)
-    .eq("rank", rank)
-    .maybeSingle();
-
-  // If this game already is at this rank, nothing to do
-  if (existingGamePlacement && existingGamePlacement.rank === rank) {
-    return { success: true };
-  }
-
-  // If another game is at target rank and this game was elsewhere in the podium, swap them
-  if (existingRankItem && existingGamePlacement) {
-    const oldRank = existingGamePlacement.rank;
-    await client.from("ranking_items").delete().eq("id", existingRankItem.id);
-
-    await client
-      .from("ranking_items")
-      .update({ rank })
-      .eq("id", existingGamePlacement.id);
-
-    await client.from("ranking_items").insert({
-      user_id: userId,
-      year,
-      category_id: categoryId,
-      game_id: existingRankItem.game_id,
-      rank: oldRank,
-    });
-
-    return { success: true };
-  }
-
-  // If another game is at target rank and this is a fresh game from grid, replace the occupant
-  if (existingRankItem) {
-    await client.from("ranking_items").delete().eq("id", existingRankItem.id);
-  }
-
-  // If this game was already in another rank, update its rank
-  if (existingGamePlacement) {
-    const { error } = await client
-      .from("ranking_items")
-      .update({ rank })
-      .eq("id", existingGamePlacement.id);
-
-    if (error) {
-      console.error("Error moving podium game:", error);
-      return { success: false, error: error.message };
-    }
-    return { success: true };
-  }
-
-  // Insert fresh assignment
-  const { error } = await client.from("ranking_items").insert({
-    user_id: userId,
-    year,
-    category_id: categoryId,
-    game_id: gameId,
-    rank,
+  const { error } = await client.rpc("assign_podium_game", {
+    p_category_id: categoryId,
+    p_year: year,
+    p_game_id: gameId,
+    p_rank: rank,
   });
 
   if (error) {

@@ -4,6 +4,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
+  GameCardData,
   GameDetailPageData,
   GameDetails,
   GamePlaySegment,
@@ -24,9 +25,9 @@ import {
   getStreamMadridEpoch,
 } from "./time.ts";
 import {
-  backfillMissingStreamVods,
   buildTwitchSegmentUrl,
   buildTwitchStreamUrl,
+  scheduleMissingStreamVodsBackfill,
 } from "./twitch/vods.ts";
 
 /** Format an average: whole numbers as integers, otherwise max 1 decimal. */
@@ -63,6 +64,144 @@ export function normalizeGameStatuses(raw: unknown): GameStatusRef[] {
   return Array.from(byId.values()).sort((a, b) =>
     a.name.localeCompare(b.name, "es"),
   );
+}
+
+function extractEmbeddedStatuses(rawGameStatuses: unknown): GameStatusRef[] {
+  if (!Array.isArray(rawGameStatuses)) return [];
+  const flattened = rawGameStatuses.flatMap((entry: any) =>
+    Array.isArray(entry?.status)
+      ? entry.status
+      : entry?.status
+        ? [entry.status]
+        : [],
+  );
+  return normalizeGameStatuses(flattened);
+}
+
+/**
+ * Parses a vote value from form data or JSON (`null`, `"null"`, or integer `1..10`).
+ */
+export function parseVoteValue(
+  raw: FormDataEntryValue | string | number | null | undefined,
+): { valid: true; vote: number | null } | { valid: false } {
+  if (raw === null || raw === undefined || raw === "null") {
+    return { valid: true, vote: null };
+  }
+
+  if (typeof raw === "number") {
+    return Number.isInteger(raw) && raw >= 1 && raw <= 10
+      ? { valid: true, vote: raw }
+      : { valid: false };
+  }
+
+  if (typeof raw !== "string") {
+    return { valid: false };
+  }
+
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: false };
+  }
+
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 10) {
+    return { valid: false };
+  }
+
+  return { valid: true, vote: parsed };
+}
+
+/**
+ * Toggles or sets the authenticated user's vote via the atomic `toggle_game_vote` RPC
+ * and returns lightweight `GameCardData` for `<GameCard>` / `<GameDetailVoting>`.
+ */
+export async function toggleGameVote(
+  client: SupabaseClient,
+  gameId: number,
+  vote: number | null,
+): Promise<{ game: GameCardData | null; error?: string }> {
+  const { data, error } = await client
+    .rpc("toggle_game_vote", {
+      p_game_id: gameId,
+      p_vote: vote,
+    })
+    .maybeSingle();
+
+  if (error) {
+    console.error("Error toggling game vote via RPC:", error);
+    return { game: null, error: error.message };
+  }
+
+  if (!data) {
+    return { game: null };
+  }
+
+  const row = data as any;
+  return {
+    game: {
+      id: Number(row.id),
+      name: String(row.name ?? ""),
+      cover_url: row.cover_url ?? null,
+      vote_count: row.vote_count != null ? Number(row.vote_count) : null,
+      avg_vote: row.avg_vote != null ? Number(row.avg_vote) : null,
+      statuses: normalizeGameStatuses(row.statuses),
+      user_vote: row.user_vote != null ? Number(row.user_vote) : null,
+    },
+  };
+}
+
+/**
+ * Fetches lightweight card fields (`id, name, cover_url, vote_count, avg_vote, statuses, user_vote`)
+ * directly from `games` without running the 100-stream `get_game_by_id_v4` join.
+ */
+export async function loadGameCardById(
+  client: SupabaseClient,
+  gameId: number,
+  userId?: string,
+): Promise<GameCardData | null> {
+  const query = userId
+    ? client
+        .from("games")
+        .select(
+          "id, name, cover_url, vote_count, avg_vote, game_statuses:games_statuses(status:game_status(id, name)), user_votes:games_user_votes(vote)",
+        )
+        .eq("id", gameId)
+        .eq("user_votes.user_id", userId)
+        .maybeSingle()
+    : client
+        .from("games")
+        .select(
+          "id, name, cover_url, vote_count, avg_vote, game_statuses:games_statuses(status:game_status(id, name))",
+        )
+        .eq("id", gameId)
+        .maybeSingle();
+
+  const { data, error } = await query;
+
+  if (error) {
+    console.error("Error fetching game card by id:", error);
+    return null;
+  }
+
+  if (!data) return null;
+
+  const row = data as any;
+  const rawUserVotes = Array.isArray(row.user_votes)
+    ? row.user_votes
+    : row.user_votes
+      ? [row.user_votes]
+      : [];
+  const rawVote = rawUserVotes[0]?.vote;
+
+  return {
+    id: Number(row.id),
+    name: String(row.name ?? ""),
+    cover_url: row.cover_url ?? null,
+    vote_count: row.vote_count != null ? Number(row.vote_count) : null,
+    avg_vote: row.avg_vote != null ? Number(row.avg_vote) : null,
+    statuses: extractEmbeddedStatuses(row.game_statuses),
+    user_vote: rawVote != null ? Number(rawVote) : null,
+  };
 }
 
 export async function loadGameStatuses(
@@ -275,12 +414,7 @@ export async function loadGameById(
       twitch_id: p.twitch_id,
       vod_id: p.vod_id,
     }));
-    await backfillMissingStreamVods(backfillCandidates);
-    for (let i = 0; i < rawPlays.length; i++) {
-      if (backfillCandidates[i]?.vod_id) {
-        rawPlays[i].vod_id = backfillCandidates[i].vod_id;
-      }
-    }
+    scheduleMissingStreamVodsBackfill(backfillCandidates);
   }
 
   const recentPlays: GameRecentPlay[] = rawPlays.map((rawPlay) => {
@@ -501,14 +635,20 @@ export async function updateGameStatusesWithAudit(
     };
   }
 
-  // 1. Fetch target game info and current statuses
-  const { data: currentGame, error: fetchGameError } = await client
-    .from("games")
-    .select(
-      "id, name, game_statuses:games_statuses(status:game_status(id, name))",
-    )
-    .eq("id", gameId)
-    .maybeSingle();
+  // 1 & 2. Fetch target game info/statuses and validate requested status IDs in parallel
+  const [
+    { data: currentGame, error: fetchGameError },
+    { data: validStatusesRaw, error: fetchStatusesError },
+  ] = await Promise.all([
+    client
+      .from("games")
+      .select(
+        "id, name, game_statuses:games_statuses(status:game_status(id, name))",
+      )
+      .eq("id", gameId)
+      .maybeSingle(),
+    client.from("game_status").select("id, name").in("id", uniqueNewIds),
+  ]);
 
   if (fetchGameError || !currentGame) {
     console.error("Error fetching game for status update:", fetchGameError);
@@ -520,12 +660,6 @@ export async function updateGameStatusesWithAudit(
       statuses: [],
     };
   }
-
-  // 2. Validate requested status IDs exist
-  const { data: validStatusesRaw, error: fetchStatusesError } = await client
-    .from("game_status")
-    .select("id, name")
-    .in("id", uniqueNewIds);
 
   if (fetchStatusesError || !validStatusesRaw) {
     console.error("Error fetching game statuses:", fetchStatusesError);
@@ -549,16 +683,9 @@ export async function updateGameStatusesWithAudit(
     };
   }
 
-  const rawExisting = Array.isArray((currentGame as any).game_statuses)
-    ? (currentGame as any).game_statuses.flatMap((entry: any) =>
-        Array.isArray(entry?.status)
-          ? entry.status
-          : entry?.status
-            ? [entry.status]
-            : [],
-      )
-    : [];
-  const oldStatuses = normalizeGameStatuses(rawExisting);
+  const oldStatuses = extractEmbeddedStatuses(
+    (currentGame as any).game_statuses,
+  );
 
   const oldIdSet = new Set(oldStatuses.map((s) => s.id));
   const newIdSet = new Set(newStatuses.map((s) => s.id));

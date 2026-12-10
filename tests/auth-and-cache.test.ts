@@ -6,8 +6,11 @@ import {
 } from "../src/lib/createSupabaseServerClient.ts";
 import {
   CACHE_TAGS,
+  deleteRuntimeCacheValue,
+  getRuntimeCacheValue,
   invalidateCacheTags,
   isVercelRuntimeCacheAvailable,
+  setRuntimeCacheValue,
   withRuntimeCache,
 } from "../src/lib/server-cache.ts";
 
@@ -269,5 +272,43 @@ describe("server-cache helpers", () => {
         throw new Error("should not run when disabled");
       },
     });
+  });
+
+  it("reads, writes, and deletes single runtime cache values gracefully", async () => {
+    assert.equal(await getRuntimeCacheValue("vod:retry:123"), null);
+    await setRuntimeCacheValue("vod:retry:123", 999999, {
+      ttl: 60,
+      tags: [CACHE_TAGS.vodBackfillCooldown],
+    });
+    await deleteRuntimeCacheValue("vod:retry:123");
+
+    const store = new Map<string, unknown>();
+    await withMockVercelCache(
+      {
+        async get(key) {
+          return store.get(key) ?? null;
+        },
+        async set(key, value) {
+          store.set(key, value);
+        },
+        async delete(key) {
+          store.delete(key);
+        },
+        async expireTag() {},
+      },
+      async () => {
+        await setRuntimeCacheValue("vod:retry:456", 123456789, {
+          ttl: 900,
+          tags: [CACHE_TAGS.vodBackfillCooldown],
+          name: "vod-backfill-cooldown",
+        });
+        assert.equal(
+          await getRuntimeCacheValue<number>("vod:retry:456"),
+          123456789,
+        );
+        await deleteRuntimeCacheValue("vod:retry:456");
+        assert.equal(await getRuntimeCacheValue<number>("vod:retry:456"), null);
+      },
+    );
   });
 });

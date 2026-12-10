@@ -1,7 +1,7 @@
 ---
 module: routing-ui
 owner_area: frontend
-last_verified_against_commit: f8630c6
+last_verified_against_commit: f5a061b
 depends_on: [data-layer, data-layer-rpcs, auth]
 ---
 
@@ -13,43 +13,43 @@ File-based Astro SSR routing (`src/pages/`). All pages wrap `src/layouts/Layout.
 
 ### Pages
 
-| Path                    | File                                                                           | Renders                                                                                        | Server data                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `/`                     | `pages/index.astro`                                                            | Live/offline bar, conditional Twitch player, sticky chat, recent streams, recent games         | `loadHomeStreams` (`get_recent_streams`), `loadRecentGames` (`get_recent_games_v2`)         |
-| `/games`                | `pages/games.astro`                                                            | Filter drawer (`GameFilterPanel`), search/sort (`GamesLayout`), 24-card grid + infinite scroll | `loadGameFilterOptions`, `fetchGames` (`get_user_games_v2`), `knk_games_preferences` cookie |
-| `/games/[id]`           | `pages/games/[id].astro`                                                       | Detail view: cover/name/status/Steam editors (`owner`/`manager`), tags, voting, stream history | `loadGameById` (`get_game_by_id_v4`, optional Helix VOD backfill)                           |
-| `/streams`              | `pages/streams/index.astro`                                                    | Monthly calendar (`LUN–DOM`), responsive aside `StreamDetailDrawer`, monthly game podium/table | `loadStreamsForCalendar` (`get_streams_by_date_range_v2`)                                   |
-| `/streams/[id]`         | `pages/streams/[id].astro`                                                     | Broadcast hero, VOD/live CTA, multi-stream day siblings, chronological timeline (`?t=` links)  | `loadStreamById` (`get_stream_by_id_v2`) + sibling check                                    |
-| `/clips`                | `pages/clips.astro`                                                            | Clips catalog: year/month/game/duplicate/ranking filters, sort, infinite grid, on-demand modal | `loadClipFilterOptions` (`get_clip_filter_options`), `fetchClips` (`get_clips`)             |
-| `/ranking`              | `pages/ranking/index.astro`                                                    | Rankings hub (`ranking_categories`) + guest persistence notice                                 | `loadRankingCategories`                                                                     |
-| `/ranking/goty`         | `pages/ranking/goty.astro`                                                     | Game of the Year podium + filterable candidate pool                                            | `loadRankingCategoryPageData` (`lib/ranking.ts`)                                            |
-| `/ranking/clips`        | `pages/ranking/clips.astro`                                                    | Clip of the Year 16:9 podium + clip pool + `owner`/`manager` curation & import bar             | `loadClipRankingPageData` (`lib/rankingClips.ts`)                                           |
-| `/ranking/[track]`      | `pages/ranking/{completados,vuela-alto,roguelike,terror,incremental,ad}.astro` | Scoped category podium + pool (`scope_status_id` / `scope_tag_id` + `scope_tag_mode`)          | `loadRankingCategoryPageData` (`lib/ranking.ts`)                                            |
-| `/auth/callback`        | `pages/auth/callback.ts`                                                       | PKCE OAuth code → session exchange                                                             | Supabase Auth                                                                               |
-| `/auth/auth-code-error` | `pages/auth/auth-code-error.astro`                                             | OAuth failure page (`noindex`)                                                                 | —                                                                                           |
-| `/auth/session-expired` | `pages/auth/session-expired.astro`                                             | Expired session notice (`noindex`)                                                             | —                                                                                           |
-| `/404`                  | `pages/404.astro`                                                              | 404 page (`noindex`) for unmatched routes and missing `/games/[id]` / `/streams/[id]`          | —                                                                                           |
-| `/sitemap.xml`          | `pages/sitemap.xml.ts`                                                         | Dynamic XML sitemap (`games`, `streams`, `ranking_categories`)                                 | Supabase SSR                                                                                |
+| Path                    | File                                                                           | Renders                                                                                        | Server data                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `/`                     | `pages/index.astro`                                                            | Live/offline bar, conditional Twitch player, sticky chat, recent streams, recent games         | `loadHomeStreams` (`get_recent_streams`), `loadRecentGames` (`get_recent_games_v2`)                 |
+| `/games`                | `pages/games.astro`                                                            | Filter drawer (`GameFilterPanel`), search/sort (`GamesLayout`), 24-card grid + infinite scroll | `loadGameFilterOptions`, `fetchGames` (`get_user_games_v2`), `knk_games_preferences` cookie         |
+| `/games/[id]`           | `pages/games/[id].astro`                                                       | Detail view: cover/name/status/Steam editors (`owner`/`manager`), tags, voting, stream history | `loadGameById` (`get_game_by_id_v4`) + `userHasAnyRole` in parallel; async `waitUntil` VOD backfill |
+| `/streams`              | `pages/streams/index.astro`                                                    | Monthly calendar (`LUN–DOM`), responsive aside `StreamDetailDrawer`, monthly game podium/table | `loadStreamsForCalendar` (`get_streams_by_date_range_v2`); async `waitUntil` VOD backfill           |
+| `/streams/[id]`         | `pages/streams/[id].astro`                                                     | Broadcast hero, VOD/live CTA, multi-stream day siblings, chronological timeline (`?t=` links)  | `loadStreamById` (`get_stream_by_id_v2`) + sibling check; async `waitUntil` VOD backfill            |
+| `/clips`                | `pages/clips.astro`                                                            | Clips catalog: year/month/game/duplicate/ranking filters, sort, infinite grid, on-demand modal | `loadClipFilterOptions` (`get_clip_filter_options`), `fetchClips` (`get_clips`)                     |
+| `/ranking`              | `pages/ranking/index.astro`                                                    | Rankings hub (`ranking_categories`) + guest persistence notice                                 | `loadRankingCategories`                                                                             |
+| `/ranking/goty`         | `pages/ranking/goty.astro`                                                     | Game of the Year podium + filterable candidate pool                                            | `loadRankingCategoryPageData` (`lib/ranking.ts`)                                                    |
+| `/ranking/clips`        | `pages/ranking/clips.astro`                                                    | Clip of the Year 16:9 podium + clip pool + `owner`/`manager` curation & import bar             | `loadClipRankingPageData` (`lib/rankingClips.ts`)                                                   |
+| `/ranking/[track]`      | `pages/ranking/{completados,vuela-alto,roguelike,terror,incremental,ad}.astro` | Scoped category podium + pool (`scope_status_id` / `scope_tag_id` + `scope_tag_mode`)          | `loadRankingCategoryPageData` (`lib/ranking.ts`)                                                    |
+| `/auth/callback`        | `pages/auth/callback.ts`                                                       | PKCE OAuth code → session exchange                                                             | Supabase Auth                                                                                       |
+| `/auth/auth-code-error` | `pages/auth/auth-code-error.astro`                                             | OAuth failure page (`noindex`)                                                                 | —                                                                                                   |
+| `/auth/session-expired` | `pages/auth/session-expired.astro`                                             | Expired session notice (`noindex`)                                                             | —                                                                                                   |
+| `/404`                  | `pages/404.astro`                                                              | 404 page (`noindex`) for unmatched routes and missing `/games/[id]` / `/streams/[id]`          | —                                                                                                   |
+| `/sitemap.xml`          | `pages/sitemap.xml.ts`                                                         | Dynamic XML sitemap (`/clips`, `games`, `streams`, `ranking_categories`) with UTC `<lastmod>`  | Bounded paginated Supabase SSR reads + `madridDateTimeToUtcIso`                                     |
 
 ### API Endpoints
 
-| Endpoint                                | Method | Purpose                                                                                                                       |
-| --------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `/api/auth/signin`, `/api/auth/signout` | `POST` | Twitch OAuth redirect / sign out to `/`                                                                                       |
-| `/api/games/search`                     | `GET`  | Paginated game HTML fragments + `hx-swap-oob` updates for `#visible-count`, `#total-count`, empty state                       |
-| `/api/games/card`                       | `GET`  | Single refreshed `<GameCard>` fragment by `?id=`                                                                              |
-| `/api/games/vote`                       | `POST` | Upsert/clear `games_user_votes`, re-SELECT game, return `<GameCard>` or `<GameDetailVoting>` (`view=detail`)                  |
-| `/api/games/{status,name,cover}`        | `POST` | `owner`/`manager` mutations returning outerHTML-swapped editor components (`status` writes `audit_logs`)                      |
-| `/api/games/steam`                      | `POST` | `owner`/`manager` `steam_game_id` update + Spanish Steam tag sync (`HX-Refresh` header)                                       |
-| `/api/clips/search`                     | `GET`  | Paginated `<ClipCard>` fragments + `hx-swap-oob` counters (`q`, `year`, `month`, `games`, `hide_dup`, `ranking_only`, `sort`) |
-| `/api/ranking/search`                   | `GET`  | Paginated `<RankingGameCard>` candidate pool + OOB counters                                                                   |
-| `/api/ranking/podium`                   | `POST` | Authenticated DB assign/swap/remove on `ranking_items`, returns `RankingPodium` via `AstroContainer`                          |
-| `/api/ranking/podium-preview`           | `POST` | Stateless guest `RankingPodium` HTML render for `localStorage` placements (`knk_ranking_podiums`)                             |
-| `/api/ranking/clips/search`             | `GET`  | Paginated `<RankingClipCard>` candidate pool + OOB counters                                                                   |
-| `/api/ranking/clips/podium`             | `POST` | Authenticated DB assign/swap/remove on `ranking_clip_items` via `AstroContainer`                                              |
-| `/api/ranking/clips/podium-preview`     | `POST` | Stateless guest `RankingClipPodium` HTML render (`knk_ranking_clip_podiums`)                                                  |
-| `/api/ranking/clips/curate`             | `POST` | `owner`/`manager` clip approval/hiding or Twitch clip URL/ID import                                                           |
-| `/api/webhooks/twitch`                  | `POST` | Signed Twitch EventSub webhook receiver (see [`integrations.md`](integrations.md))                                            |
+| Endpoint                                | Method | Purpose                                                                                                                           |
+| --------------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/auth/signin`, `/api/auth/signout` | `POST` | Twitch OAuth redirect / sign out to `/`                                                                                           |
+| `/api/games/search`                     | `GET`  | Paginated game HTML fragments + `hx-swap-oob` updates for `#visible-count`, `#total-count`, empty state                           |
+| `/api/games/card`                       | `GET`  | Single refreshed `<GameCard>` fragment via lightweight `loadGameCardById` by `?id=`                                               |
+| `/api/games/vote`                       | `POST` | Validate `vote` (`1..10`/`null`), call atomic `toggle_game_vote` RPC, return `<GameCard>` or `<GameDetailVoting>` (`view=detail`) |
+| `/api/games/{status,name,cover}`        | `POST` | `owner`/`manager` mutations returning outerHTML-swapped editor components (`status` writes `audit_logs`)                          |
+| `/api/games/steam`                      | `POST` | `owner`/`manager` `steam_game_id` update + Spanish Steam tag sync (`HX-Refresh` header)                                           |
+| `/api/clips/search`                     | `GET`  | Paginated `<ClipCard>` fragments + `hx-swap-oob` counters (`q`, `year`, `month`, `games`, `hide_dup`, `ranking_only`, `sort`)     |
+| `/api/ranking/search`                   | `GET`  | Paginated `<RankingGameCard>` candidate pool + OOB counters                                                                       |
+| `/api/ranking/podium`                   | `POST` | Authenticated DB assign/swap/remove on `ranking_items`, returns `RankingPodium` via `AstroContainer`                              |
+| `/api/ranking/podium-preview`           | `POST` | Stateless guest `RankingPodium` HTML render for `localStorage` placements (`knk_ranking_podiums`)                                 |
+| `/api/ranking/clips/search`             | `GET`  | Paginated `<RankingClipCard>` candidate pool + OOB counters                                                                       |
+| `/api/ranking/clips/podium`             | `POST` | Authenticated DB assign/swap/remove on `ranking_clip_items` via `AstroContainer`                                                  |
+| `/api/ranking/clips/podium-preview`     | `POST` | Stateless guest `RankingClipPodium` HTML render (`knk_ranking_clip_podiums`)                                                      |
+| `/api/ranking/clips/curate`             | `POST` | `owner`/`manager` clip approval/hiding or Twitch clip URL/ID import                                                               |
+| `/api/webhooks/twitch`                  | `POST` | Signed Twitch EventSub webhook receiver (see [`integrations.md`](integrations.md))                                                |
 
 ## Layout & Page Composition
 

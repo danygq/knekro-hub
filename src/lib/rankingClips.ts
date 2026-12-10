@@ -202,7 +202,8 @@ export async function loadClipRankingPageData(
 }
 
 /**
- * Assigns, swaps, moves, or replaces a clip in a podium slot (1 = Gold, 2 = Silver, 3 = Bronze).
+ * Assigns, swaps, moves, or replaces a clip in a podium slot (1 = Gold, 2 = Silver, 3 = Bronze)
+ * atomically via the `assign_podium_clip` RPC.
  */
 export async function assignPodiumClip(
   client: SupabaseClient,
@@ -214,7 +215,7 @@ export async function assignPodiumClip(
     userId: string;
   },
 ): Promise<{ success: boolean; error?: string }> {
-  const { categoryId, clipId, rank, year, userId } = params;
+  const { categoryId, clipId, rank, year } = params;
 
   if (![1, 2, 3].includes(rank)) {
     return {
@@ -223,78 +224,11 @@ export async function assignPodiumClip(
     };
   }
 
-  const { data: existingClipPlacement } = await client
-    .from("ranking_clip_items")
-    .select("id, rank")
-    .eq("user_id", userId)
-    .eq("category_id", categoryId)
-    .eq("year", year)
-    .eq("clip_id", clipId)
-    .maybeSingle();
-
-  const { data: existingRankItem } = await client
-    .from("ranking_clip_items")
-    .select("id, clip_id")
-    .eq("user_id", userId)
-    .eq("category_id", categoryId)
-    .eq("year", year)
-    .eq("rank", rank)
-    .maybeSingle();
-
-  if (existingClipPlacement && existingClipPlacement.rank === rank) {
-    return { success: true };
-  }
-
-  // Swap if another clip occupies target rank and this clip was elsewhere in the podium
-  if (existingRankItem && existingClipPlacement) {
-    const oldRank = existingClipPlacement.rank;
-    await client
-      .from("ranking_clip_items")
-      .delete()
-      .eq("id", existingRankItem.id);
-
-    await client
-      .from("ranking_clip_items")
-      .update({ rank })
-      .eq("id", existingClipPlacement.id);
-
-    await client.from("ranking_clip_items").insert({
-      user_id: userId,
-      year,
-      category_id: categoryId,
-      clip_id: existingRankItem.clip_id,
-      rank: oldRank,
-    });
-
-    return { success: true };
-  }
-
-  if (existingRankItem) {
-    await client
-      .from("ranking_clip_items")
-      .delete()
-      .eq("id", existingRankItem.id);
-  }
-
-  if (existingClipPlacement) {
-    const { error } = await client
-      .from("ranking_clip_items")
-      .update({ rank })
-      .eq("id", existingClipPlacement.id);
-
-    if (error) {
-      console.error("Error moving podium clip:", error);
-      return { success: false, error: error.message };
-    }
-    return { success: true };
-  }
-
-  const { error } = await client.from("ranking_clip_items").insert({
-    user_id: userId,
-    year,
-    category_id: categoryId,
-    clip_id: clipId,
-    rank,
+  const { error } = await client.rpc("assign_podium_clip", {
+    p_category_id: categoryId,
+    p_year: year,
+    p_clip_id: clipId,
+    p_rank: rank,
   });
 
   if (error) {

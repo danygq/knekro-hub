@@ -1,6 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { waitUntil } from "@vercel/functions";
+import {
+  CACHE_TAGS,
+  deleteRuntimeCacheValue,
+  getRuntimeCacheValue,
+  isVercelRuntimeCacheAvailable,
+  setRuntimeCacheValue,
+} from "../server-cache.ts";
 import { createSupabaseAdminClient } from "../supabase-admin.ts";
-import { formatTwitchVodTimestamp, getStreamMadridEpoch } from "../time.ts";
+import {
+  formatTwitchVodTimestamp,
+  getStreamMadridEpoch,
+  madridDateTimeToUtcIso,
+} from "../time.ts";
 import {
   DEFAULT_TWITCH_BROADCASTER_ID,
   TWITCH_CHANNEL_URL,
@@ -8,10 +20,54 @@ import {
 import { findHelixVodIdForStream, getHelixArchiveVideos } from "./helix.ts";
 
 const VOD_RETENTION_DAYS = 65;
+const VOD_RECENT_DAYS = 14;
+const VOD_RECENT_WINDOW_MS = VOD_RECENT_DAYS * 24 * 60 * 60 * 1000;
 const VOD_RETRY_LIVE_TTL_MS = 60 * 1000;
 const VOD_RETRY_ENDED_TTL_MS = 15 * 60 * 1000;
 
+export interface VodBackfillCandidate {
+  id: number | string;
+  started_at?: string | null;
+  ended_at?: string | null;
+  twitch_id?: string | null;
+  vod_id?: string | null;
+}
+
 const vodRetryAfterByTwitchId = new Map<string, number>();
+
+function vodRetryCacheKey(twitchStreamId: string): string {
+  return `vod:retry:${twitchStreamId}`;
+}
+
+function getStreamUtcStartMs(startedAt?: string | null): number | null {
+  const iso = madridDateTimeToUtcIso(startedAt);
+  if (iso) {
+    const ms = Date.parse(iso);
+    if (!Number.isNaN(ms)) return ms;
+  }
+  return getStreamMadridEpoch(startedAt);
+}
+
+/**
+ * Caps Helix archive pagination to 1 page (100 recent VODs) when every candidate
+ * is live or started within the last 14 days; uses 3 pages for older streams.
+ */
+export function computeVodBackfillMaxPages(
+  candidates: VodBackfillCandidate[],
+  nowMs = Date.now(),
+): 1 | 3 {
+  if (candidates.length === 0) return 1;
+
+  for (const raw of candidates) {
+    if (raw.ended_at == null) continue;
+    const startMs = getStreamUtcStartMs(raw.started_at);
+    if (startMs == null || nowMs - startMs >= VOD_RECENT_WINDOW_MS) {
+      return 3;
+    }
+  }
+
+  return 1;
+}
 
 export function getConfiguredBroadcasterId(): string {
   return (
@@ -96,6 +152,7 @@ export async function resolveAndPersistStreamVod(
     }
 
     vodRetryAfterByTwitchId.delete(twitchStreamId);
+    await deleteRuntimeCacheValue(vodRetryCacheKey(twitchStreamId));
     return vodId;
   } catch (err) {
     console.warn(
@@ -109,49 +166,60 @@ export async function resolveAndPersistStreamVod(
 /**
  * Checks whether a stream is recent enough (or live) for a Helix VOD lookup to be worthwhile.
  */
-function isStreamEligibleForVodLookup(raw: {
-  started_at?: string | null;
-  ended_at?: string | null;
-  twitch_id?: string | null;
-  vod_id?: string | null;
-}): boolean {
+function isStreamEligibleForVodLookup(raw: VodBackfillCandidate): boolean {
   if (!raw.twitch_id || raw.vod_id) return false;
   if (raw.ended_at == null) return true;
 
-  const startEpoch = getStreamMadridEpoch(raw.started_at);
-  if (!startEpoch) return false;
+  const startMs = getStreamUtcStartMs(raw.started_at);
+  if (!startMs) return false;
 
-  const ageMs = Date.now() - startEpoch;
+  const ageMs = Date.now() - startMs;
   return ageMs <= VOD_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 }
 
 /**
- * Lazy SSR fallback: fills missing `vod_id` values on recent or live raw stream rows
- * by querying Twitch Helix archive VODs once and persisting matches via the admin client.
+ * Lazy background fallback: fills missing `vod_id` values on recent or live raw stream rows
+ * by querying Twitch Helix archive VODs and persisting matches via the admin client.
+ * Cooldowns are tracked in memory and persisted in Vercel Runtime Cache (`knekro-hub` namespace).
  */
 export async function backfillMissingStreamVods(
-  rawStreams: Array<{
-    id: number | string;
-    started_at?: string | null;
-    ended_at?: string | null;
-    twitch_id?: string | null;
-    vod_id?: string | null;
-  }>,
+  rawStreams: VodBackfillCandidate[],
 ): Promise<void> {
   const now = Date.now();
-  const candidates = rawStreams.filter((raw) => {
+  const initialCandidates = rawStreams.filter((raw) => {
     if (!isStreamEligibleForVodLookup(raw)) return false;
     const retryAfter = vodRetryAfterByTwitchId.get(String(raw.twitch_id));
     return retryAfter == null || now >= retryAfter;
   });
 
+  if (initialCandidates.length === 0) return;
+
+  let candidates = initialCandidates;
+  if (isVercelRuntimeCacheAvailable()) {
+    const cooldownChecks = await Promise.all(
+      initialCandidates.map(async (raw) => {
+        const twitchId = String(raw.twitch_id);
+        const cachedRetryAfter = await getRuntimeCacheValue<number>(
+          vodRetryCacheKey(twitchId),
+        );
+        if (typeof cachedRetryAfter === "number" && cachedRetryAfter > now) {
+          vodRetryAfterByTwitchId.set(twitchId, cachedRetryAfter);
+          return false;
+        }
+        return true;
+      }),
+    );
+    candidates = initialCandidates.filter((_, i) => cooldownChecks[i]);
+  }
+
   if (candidates.length === 0) return;
 
   try {
     const broadcasterId = getConfiguredBroadcasterId();
+    const maxPages = computeVodBackfillMaxPages(candidates, now);
     const videos = await getHelixArchiveVideos(broadcasterId, {
       first: 100,
-      maxPages: 3,
+      maxPages,
     });
 
     const vodByStreamId = new Map<string, string>();
@@ -161,7 +229,12 @@ export async function backfillMissingStreamVods(
       }
     }
 
-    const matchedUpdates: Array<{ id: number; vodId: string }> = [];
+    const matchedUpdates: Array<{
+      id: number;
+      twitchId: string;
+      vodId: string;
+    }> = [];
+    const cacheUpdates: Array<Promise<void>> = [];
 
     for (const raw of candidates) {
       const twitchId = String(raw.twitch_id);
@@ -170,27 +243,80 @@ export async function backfillMissingStreamVods(
       if (matchedVodId) {
         raw.vod_id = matchedVodId;
         vodRetryAfterByTwitchId.delete(twitchId);
-        matchedUpdates.push({ id: Number(raw.id), vodId: matchedVodId });
+        matchedUpdates.push({
+          id: Number(raw.id),
+          twitchId,
+          vodId: matchedVodId,
+        });
       } else {
-        const ttl =
+        const ttlMs =
           raw.ended_at == null ? VOD_RETRY_LIVE_TTL_MS : VOD_RETRY_ENDED_TTL_MS;
-        vodRetryAfterByTwitchId.set(twitchId, now + ttl);
+        const retryAfter = now + ttlMs;
+        vodRetryAfterByTwitchId.set(twitchId, retryAfter);
+        cacheUpdates.push(
+          setRuntimeCacheValue(vodRetryCacheKey(twitchId), retryAfter, {
+            ttl: Math.ceil(ttlMs / 1000),
+            tags: [CACHE_TAGS.vodBackfillCooldown],
+            name: "vod-backfill-cooldown",
+          }),
+        );
       }
     }
 
     if (matchedUpdates.length > 0) {
       const supabaseAdmin = createSupabaseAdminClient();
-      await Promise.all(
-        matchedUpdates.map(({ id, vodId }) =>
-          supabaseAdmin
-            .from("streams")
-            .update({ vod_id: vodId })
-            .eq("id", id)
-            .is("vod_id", null),
+      await Promise.all([
+        ...matchedUpdates.map(({ id, twitchId, vodId }) =>
+          Promise.all([
+            supabaseAdmin
+              .from("streams")
+              .update({ vod_id: vodId })
+              .eq("id", id)
+              .is("vod_id", null),
+            deleteRuntimeCacheValue(vodRetryCacheKey(twitchId)),
+          ]),
         ),
-      );
+        ...cacheUpdates,
+      ]);
+    } else if (cacheUpdates.length > 0) {
+      await Promise.all(cacheUpdates);
     }
   } catch (err) {
     console.warn("[Twitch VOD] Skipping lazy VOD backfill:", err);
+  }
+}
+
+/**
+ * Schedules missing VOD backfill outside the critical SSR rendering path using
+ * Vercel `waitUntil()` (with fire-and-forget fallback outside Vercel runtime).
+ */
+export function scheduleMissingStreamVodsBackfill(
+  rawStreams: VodBackfillCandidate[],
+): void {
+  const now = Date.now();
+  const eligible = rawStreams.filter((raw) => {
+    if (!isStreamEligibleForVodLookup(raw)) return false;
+    const retryAfter = vodRetryAfterByTwitchId.get(String(raw.twitch_id));
+    return retryAfter == null || now >= retryAfter;
+  });
+
+  if (eligible.length === 0) return;
+
+  const snapshot = eligible.map((raw) => ({
+    id: raw.id,
+    started_at: raw.started_at ?? null,
+    ended_at: raw.ended_at ?? null,
+    twitch_id: raw.twitch_id ?? null,
+    vod_id: raw.vod_id ?? null,
+  }));
+
+  const task = backfillMissingStreamVods(snapshot).catch((err) => {
+    console.warn("[Twitch VOD] Background VOD backfill failed:", err);
+  });
+
+  try {
+    waitUntil(task);
+  } catch {
+    // Outside Vercel runtime, `task` already runs detached with a .catch handler
   }
 }

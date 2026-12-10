@@ -8,7 +8,10 @@ import VoteBurst from "./VoteBurst.astro";
 import { VOTE_THANK_YOU_MESSAGES } from "@/lib/vote-messages";
 
 interface Props {
-  game: GameDetailPageData;
+  game: Pick<
+    GameDetailPageData,
+    "id" | "avg_vote" | "vote_count" | "user_vote"
+  >;
   user?: User | null;
 }
 

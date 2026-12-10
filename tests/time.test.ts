@@ -6,6 +6,7 @@ import {
   formatVodOffsetClock,
   getCalendarMonthBounds,
   getStreamMadridEpoch,
+  madridDateTimeToUtcIso,
   toMadridDateTimeString,
 } from "../src/lib/time.ts";
 
@@ -176,5 +177,71 @@ describe("getCalendarMonthBounds", () => {
       firstDayOfMonthStr: "2026-12-01",
       lastDayOfMonthStr: "2026-12-31",
     });
+  });
+});
+
+describe("madridDateTimeToUtcIso", () => {
+  it("converts winter CET (+01:00) naive wall-clock timestamps to UTC ISO", () => {
+    assert.equal(
+      madridDateTimeToUtcIso("2026-01-15 17:30:00"),
+      "2026-01-15T16:30:00.000Z",
+    );
+    assert.equal(
+      madridDateTimeToUtcIso("2026-01-15 00:00:00"),
+      "2026-01-14T23:00:00.000Z",
+    );
+  });
+
+  it("converts summer CEST (+02:00) naive wall-clock timestamps to UTC ISO", () => {
+    assert.equal(
+      madridDateTimeToUtcIso("2026-07-15 18:30:00"),
+      "2026-07-15T16:30:00.000Z",
+    );
+    assert.equal(
+      madridDateTimeToUtcIso("2026-07-15 00:00:00"),
+      "2026-07-14T22:00:00.000Z",
+    );
+  });
+
+  it("handles spring-forward and fall-back DST transitions accurately", () => {
+    assert.equal(
+      madridDateTimeToUtcIso("2026-03-29 01:30:00"),
+      "2026-03-29T00:30:00.000Z",
+    );
+    assert.equal(
+      madridDateTimeToUtcIso("2026-03-29 03:30:00"),
+      "2026-03-29T01:30:00.000Z",
+    );
+    assert.equal(
+      madridDateTimeToUtcIso("2026-10-25 01:30:00"),
+      "2026-10-24T23:30:00.000Z",
+    );
+    assert.equal(
+      madridDateTimeToUtcIso("2026-10-25 03:30:00"),
+      "2026-10-25T02:30:00.000Z",
+    );
+  });
+
+  it("normalizes already timezone-aware timestamptz strings without double-shifting", () => {
+    assert.equal(
+      madridDateTimeToUtcIso("2026-09-15T15:30:00.123456+00:00"),
+      "2026-09-15T15:30:00.123Z",
+    );
+    assert.equal(
+      madridDateTimeToUtcIso("2026-09-15 15:30:00+00"),
+      "2026-09-15T15:30:00.000Z",
+    );
+    assert.equal(
+      madridDateTimeToUtcIso("2026-09-15T17:30:00+02:00"),
+      "2026-09-15T15:30:00.000Z",
+    );
+  });
+
+  it("returns null for empty, invalid, or overflowing dates", () => {
+    assert.equal(madridDateTimeToUtcIso(null), null);
+    assert.equal(madridDateTimeToUtcIso(undefined), null);
+    assert.equal(madridDateTimeToUtcIso(""), null);
+    assert.equal(madridDateTimeToUtcIso("2026-02-30 12:00:00"), null);
+    assert.equal(madridDateTimeToUtcIso("not-a-date"), null);
   });
 });

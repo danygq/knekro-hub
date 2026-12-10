@@ -1,7 +1,7 @@
 ---
 module: data-layer-rpcs
 owner_area: backend
-last_verified_against_commit: 756cfc0
+last_verified_against_commit: f5a061b
 depends_on: [data-layer, query-optimization]
 ---
 
@@ -366,7 +366,13 @@ as $function$
 $function$;
 ```
 
-- `get_game_by_id_v4`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, `statuses` (`[{ id, name }]` aggregated from `games_statuses` and `game_status`), `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 100 distinct stream broadcasts from `streams` + `twitch_channel_update` (ordered newest first), each containing the exact deduplicated `segments` (`event_timestamp`, `ended_at`, `is_current`) when that game was played during the broadcast. `loadGameById(..., { backfillVods: true })` enriches missing recent `vod_id` values via Helix and computes VOD offset timestamps (`?t=...`) for direct playback links.
+- `get_game_by_id_v4`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, `statuses` (`[{ id, name }]` aggregated from `games_statuses` and `game_status`), `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 100 distinct stream broadcasts from `streams` + `twitch_channel_update` (ordered newest first), each containing the exact deduplicated `segments` (`event_timestamp`, `ended_at`, `is_current`) when that game was played during the broadcast. `loadGameById(..., { backfillVods: true })` schedules missing recent `vod_id` backfill asynchronously via `scheduleMissingStreamVodsBackfill()` (`waitUntil`) without blocking SSR HTML delivery.
+
+## Atomic Mutation RPCs
+
+- `toggle_game_vote(p_game_id bigint, p_vote smallint)` (`SECURITY INVOKER`, `SET search_path = 'public'`): Validates `(select auth.uid())` (`42501` if unauthenticated) and `p_vote IS NULL OR p_vote BETWEEN 1 AND 10`, toggles off when `p_vote` matches the user's existing vote on `games_user_votes`, upserts into `games_user_votes` (firing `on_vote_change`), and returns lightweight `GameCardData` (`id, name, cover_url, vote_count, avg_vote, statuses, user_vote`) in a single round-trip (`toggleGameVote` in `src/lib/games.ts`, called by `POST /api/games/vote`). Granted to `authenticated` and `service_role` only.
+- `assign_podium_game(p_category_id bigint, p_year smallint, p_game_id bigint, p_rank smallint)` (`SECURITY INVOKER`, `SET search_path = 'public'`): Validates `(select auth.uid())` and `p_rank IN (1, 2, 3)`, acquires a per-user/category/year transaction advisory lock (`pg_advisory_xact_lock`), and atomically performs idempotent no-op, swap, replace, move, or insert on `public.ranking_items` (`assignPodiumGame` in `src/lib/ranking.ts`). Granted to `authenticated` and `service_role` only.
+- `assign_podium_clip(p_category_id bigint, p_year smallint, p_clip_id bigint, p_rank smallint)` (`SECURITY INVOKER`, `SET search_path = 'public'`): Validates `(select auth.uid())` and `p_rank IN (1, 2, 3)`, acquires a per-user/category/year transaction advisory lock (`pg_advisory_xact_lock`), and atomically performs idempotent no-op, swap, replace, move, or insert on `public.ranking_clip_items` (`assignPodiumClip` in `src/lib/rankingClips.ts`). Granted to `authenticated` and `service_role` only.
 
 ## Streams & Home RPCs
 
