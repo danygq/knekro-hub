@@ -13,55 +13,67 @@
   }
 }
 
-/* Off-canvas stream detail drawer */
-.knk-stream-aside-panel {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  right: 0;
+/* Off-canvas stream detail drawer (<dialog>) */
+.knk-stream-drawer {
+  margin: 0 0 0 auto;
+  padding: 0;
   width: min(28rem, 92vw);
-  z-index: 70;
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
   background: var(--knk-surface);
+  color: var(--knk-text);
+  border: 0;
   border-left: 1px solid var(--knk-line);
   box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4);
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
+  transform: translateX(100%);
+  opacity: 0;
   transition:
     transform 250ms cubic-bezier(0.16, 1, 0.3, 1),
-    visibility 250ms ease;
+    opacity 200ms ease,
+    overlay 250ms allow-discrete,
+    display 250ms allow-discrete;
 }
 
-.knk-stream-aside-panel:not(.open) {
-  transform: translateX(100%);
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.knk-stream-aside-panel.open {
+.knk-stream-drawer[open] {
+  display: flex;
+  flex-direction: column;
   transform: translateX(0);
-  visibility: visible;
-  pointer-events: auto;
+  opacity: 1;
 }
 
-/* Backdrop for drawer */
-.knk-stream-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 69;
+@starting-style {
+  .knk-stream-drawer[open] {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+.knk-stream-drawer::backdrop {
   background: color-mix(in srgb, var(--knk-bg) 60%, #000);
   opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
   transition:
     opacity 200ms ease,
-    visibility 200ms ease;
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
 }
 
-.knk-stream-backdrop.open {
+.knk-stream-drawer[open]::backdrop {
   opacity: 0.65;
-  visibility: visible;
-  pointer-events: auto;
+}
+
+@starting-style {
+  .knk-stream-drawer[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .knk-stream-drawer,
+  .knk-stream-drawer::backdrop {
+    transition: none;
+  }
 }
 
 /* Stream play timeline */

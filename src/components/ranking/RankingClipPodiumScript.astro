@@ -1,13 +1,17 @@
 <script>
-  import htmx from "htmx.org";
-  import Alpine from "alpinejs";
+  import "@/lib/htmx-client";
+  import { onAlpineReady } from "@/lib/alpine/entrypoint";
   import Sortable from "sortablejs";
   import { isValidClipSortOption } from "@/lib/clips";
+  import { registerClipsFiltersStore } from "@/lib/clips/filters-store";
   import {
     registerClipPlayerStore,
+    type ClipPlayerStore,
+  } from "@/lib/clips/player-store";
+  import {
     registerClipPodiumStore,
-    registerClipsFiltersStore,
-  } from "@/lib/clips-filters-store";
+    type ClipPodiumStore,
+  } from "@/lib/clips/podium-store";
   import type { LocalClipPodiumPlacement } from "@/lib/rankingClips";
   import {
     assignLocalClipPodium,
@@ -15,8 +19,6 @@
     removeLocalClipPodium,
   } from "@/lib/rankingClipsLocalStorage";
 
-  (window as any).Alpine = Alpine;
-  (window as any).htmx = htmx;
   (window as any).Sortable = Sortable;
 
   function getPodiumContext(): {
@@ -45,31 +47,38 @@
   const rawSort = layoutEl?.dataset?.initialSort;
   const initialSort = isValidClipSortOption(rawSort) ? rawSort : "views_desc";
 
-  registerClipsFiltersStore(Alpine, {
-    storeName: "clipsFilters",
-    changeEvent: "clips-filter-changed",
-    defaultOpenDesktop: true,
-    initialYear,
-    initialSort,
-    initialHideDuplicates: true,
-    initialRankingOnly: true,
-    initialModerationMode: false,
-    extraParams: {
-      ...(ctxCategoryId ? { category_id: ctxCategoryId } : {}),
-      ...(ctxYear ? { podium_year: ctxYear } : {}),
-    },
-    limit: 24,
-  });
+  function getClipPodiumStore(): ClipPodiumStore | undefined {
+    return window.Alpine?.store("clipPodium") as ClipPodiumStore | undefined;
+  }
 
-  registerClipPlayerStore(Alpine, "clipPlayer");
-  const clipPodiumStore = registerClipPodiumStore(Alpine, "clipPodium");
+  onAlpineReady((alpine) => {
+    registerClipsFiltersStore(alpine, {
+      storeName: "clipsFilters",
+      changeEvent: "clips-filter-changed",
+      defaultOpenDesktop: true,
+      initialYear,
+      initialSort,
+      initialHideDuplicates: true,
+      initialRankingOnly: true,
+      initialModerationMode: false,
+      extraParams: {
+        ...(ctxCategoryId ? { category_id: ctxCategoryId } : {}),
+        ...(ctxYear ? { podium_year: ctxYear } : {}),
+      },
+      limit: 24,
+    });
+
+    registerClipPlayerStore(alpine, "clipPlayer");
+    const clipPodiumStore = registerClipPodiumStore(alpine, "clipPodium");
+    clipPodiumStore.syncFromDom();
+  });
 
   function applyPodiumHtml(html: string) {
     const wrapper = document.getElementById("ranking-podium-wrapper");
     if (wrapper) {
       wrapper.innerHTML = html;
       initClipPodiumSortables();
-      clipPodiumStore.syncFromDom();
+      getClipPodiumStore()?.syncFromDom();
     }
   }
 
@@ -246,12 +255,12 @@
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
-      clipPodiumStore.syncFromDom();
+      getClipPodiumStore()?.syncFromDom();
       setTimeout(initClipPodiumSortables, 50);
       void hydrateGuestClipPodiumIfNeeded();
     });
   } else {
-    clipPodiumStore.syncFromDom();
+    getClipPodiumStore()?.syncFromDom();
     setTimeout(initClipPodiumSortables, 50);
     void hydrateGuestClipPodiumIfNeeded();
   }
@@ -352,7 +361,8 @@
         return;
       }
 
-      const playerStore = Alpine.store("clipPlayer") as any;
+      const playerStore = window.Alpine?.store("clipPlayer") as
+        ClipPlayerStore | undefined;
       if (playerStore?.clip?.dbClipId === clipId) {
         playerStore.clip = { ...playerStore.clip, curatedState };
       }

@@ -27,19 +27,29 @@ const {
 } = Astro.props;
 ---
 
-<div
+<dialog
   id="clip-player-modal"
+  closedby="any"
+  aria-labelledby="clip-modal-title"
   x-data
-  x-show="$store.clipPlayer?.open"
-  x-cloak
-  @keydown.escape.window="!$store.clipPlayer?.isFullscreen && $store.clipPlayer?.close?.()"
+  x-init={`
+    $watch('$store.clipPlayer?.open', (isOpen) => {
+      if (isOpen) {
+        $nextTick(() => {
+          if ($store.clipPlayer?.open && !$el.open) {
+            $el.showModal();
+          }
+        });
+      } else if ($el.open) {
+        $el.close();
+      }
+    });
+  `}
+  @cancel="if (document.fullscreenElement) { $event.preventDefault(); }"
+  @close="$store.clipPlayer?.close?.()"
   @keydown.arrow-left.window="$store.clipPlayer?.open && $store.clipPlayer?.prev?.()"
   @keydown.arrow-right.window="$store.clipPlayer?.open && $store.clipPlayer?.next?.()"
-  @click.self="$store.clipPlayer?.close?.()"
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="clip-modal-title"
-  class="fixed inset-0 z-80 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-xs"
+  class="m-auto w-[min(64rem,calc(100vw-1.5rem))] sm:w-[min(64rem,calc(100vw-3rem))] max-w-none max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] p-0 border-0 bg-transparent text-(--knk-text) overflow-y-auto backdrop:bg-black/80 backdrop:backdrop-blur-xs open:flex open:items-center open:justify-center"
 >
   <template x-if="$store.clipPlayer?.open && $store.clipPlayer?.clip">
     <div
@@ -139,6 +149,7 @@ const {
             <!-- Close Modal -->
             <button
               type="button"
+              autofocus
               @click="$store.clipPlayer.close()"
               aria-label="Cerrar reproductor"
               class="knk-notch-sm inline-flex items-center justify-center w-8 h-8 text-(--knk-text-muted) hover:text-(--knk-text) hover:bg-(--knk-surface) transition-colors cursor-pointer"
@@ -385,4 +396,4 @@ const {
       </div>
     </div>
   </template>
-</div>
+</dialog>

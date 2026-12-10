@@ -15,3 +15,8 @@ declare module "*.astro" {
   const component: any;
   export default component;
 }
+
+interface Window {
+  Alpine?: import("alpinejs").Alpine;
+  htmx?: typeof import("htmx.org").default;
+}

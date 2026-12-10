@@ -2,7 +2,6 @@
 import Vote from "@lucide/astro/icons/vote";
 import VoteButton from "./VoteButton.astro";
 import { X, Sparkles } from "@lucide/astro";
-import { VOTE_THANK_YOU_MESSAGES } from "@/lib/vote-messages";
 
 interface Props {
   gameId: number;
@@ -15,7 +14,7 @@ const { gameId, userVote } = Astro.props;
 <div class="absolute inset-x-0 top-1/2 -translate-y-1/2 z-20 p-3">
   <button
     type="button"
-    @click.stop="open = true; if (typeof isThanking !== 'undefined') isThanking = false;"
+    @click.stop="open = true"
     class="flex justify-center-safe gap-3 knk-vote-toggle knk-notch-sm w-full px-3 py-2 text-sm font-medium
         bg-(--knk-bg)/85 text-(--knk-text-muted) border border-(--knk-line)
         opacity-0 group-hover:opacity-100 transition-opacity
@@ -28,43 +27,9 @@ const { gameId, userVote } = Astro.props;
 <div
   x-show="open"
   x-cloak
-  x-data={`{
-    currentVote: ${userVote ?? "null"},
-    burstingVote: null,
-    isRetracting: false,
-    isThanking: false,
-    thankVote: null,
-    thankMessage: "",
-    lastMessage: "",
-    messages: ${JSON.stringify(VOTE_THANK_YOU_MESSAGES)},
-    handleVoteClick(vote, el) {
-      const retracting = this.currentVote === vote;
-      this.isRetracting = retracting;
-      this.burstingVote = vote;
-      if (el) {
-        el.setAttribute(
-          "hx-swap",
-          retracting ? "outerHTML swap:400ms" : "outerHTML swap:1s",
-        );
-      }
-      setTimeout(() => { this.burstingVote = null; }, 480);
-
-      if (retracting) {
-        this.currentVote = null;
-        this.isThanking = false;
-        setTimeout(() => { open = false; }, 400);
-      } else {
-        this.currentVote = vote;
-        this.thankVote = vote;
-        const pool = this.lastMessage && this.messages.length > 1
-          ? this.messages.filter(m => m !== this.lastMessage)
-          : this.messages;
-        this.thankMessage = pool[Math.floor(Math.random() * pool.length)];
-        this.lastMessage = this.thankMessage;
-        this.isThanking = true;
-      }
-    }
-  }`}
+  x-data={`voteOverlay(${userVote ?? "null"})`}
+  x-effect="if (!open) resetOverlay()"
+  @vote-overlay-close="open = false"
   x-transition.opacity.duration.150ms
   style="display: none;"
   @click.outside="open = false"

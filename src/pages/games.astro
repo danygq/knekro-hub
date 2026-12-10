@@ -64,8 +64,8 @@ const [{ statuses: gameStatuses, tags }, { games, total: totalGames }] =
 </Layout>
 
 <script>
-  import htmx from "htmx.org";
-  import Alpine from "alpinejs";
+  import "@/lib/htmx-client";
+  import { onAlpineReady } from "@/lib/alpine/entrypoint";
   import type { GameSortOption } from "@/types";
   import { registerGameFiltersStore } from "@/lib/filters-store";
   import {
@@ -75,8 +75,6 @@ const [{ statuses: gameStatuses, tags }, { games, total: totalGames }] =
     resolveGameSortOption,
     saveGamesPreferences,
   } from "@/lib/preferences";
-  (window as any).Alpine = Alpine;
-  (window as any).htmx = htmx;
 
   const layoutEl =
     typeof document !== "undefined"
@@ -101,32 +99,34 @@ const [{ statuses: gameStatuses, tags }, { games, total: totalGames }] =
   const effectiveSort: GameSortOption =
     serverSort && isValidGameSortOption(serverSort) ? serverSort : clientSort;
 
-  const store = registerGameFiltersStore(Alpine, {
-    storeName: "gamesFilters",
-    changeEvent: "filter-changed",
-    defaultOpenDesktop: true,
-    initialSort: effectiveSort,
-    limit: 24,
-    onSortChange: (option) => {
-      saveGamesPreferences({ sort: option });
-    },
-  });
+  onAlpineReady((alpine) => {
+    const store = registerGameFiltersStore(alpine, {
+      storeName: "gamesFilters",
+      changeEvent: "filter-changed",
+      defaultOpenDesktop: true,
+      initialSort: effectiveSort,
+      limit: 24,
+      onSortChange: (option) => {
+        saveGamesPreferences({ sort: option });
+      },
+    });
 
-  // Only refresh if client has a different preference than what server rendered
-  // (e.g. migration from localStorage before cookie was set)
-  if (clientSort !== effectiveSort) {
-    store.sort = clientSort;
-    saveGamesPreferences({ sort: clientSort });
-    const triggerRefresh = () => {
-      window.document.body.dispatchEvent(new CustomEvent("filter-changed"));
-    };
+    // Only refresh if client has a different preference than what server rendered
+    // (e.g. migration from localStorage before cookie was set)
+    if (clientSort !== effectiveSort) {
+      store.sort = clientSort;
+      saveGamesPreferences({ sort: clientSort });
+      const triggerRefresh = () => {
+        window.document.body.dispatchEvent(new CustomEvent("filter-changed"));
+      };
 
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", () => {
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", () => {
+          setTimeout(triggerRefresh, 0);
+        });
+      } else {
         setTimeout(triggerRefresh, 0);
-      });
-    } else {
-      setTimeout(triggerRefresh, 0);
+      }
     }
-  }
+  });
 </script>

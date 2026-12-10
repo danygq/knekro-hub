@@ -1,4 +1,4 @@
-import type Alpine from "alpinejs";
+import type { Alpine } from "alpinejs";
 import type {
   FilterGroupStore,
   GameFiltersStore,
@@ -14,8 +14,20 @@ export interface GameFiltersStoreConfig {
   onSortChange?: (option: GameSortOption) => void;
 }
 
-const registeredResizeListeners = new Set<string>();
+const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
+
+const registeredMediaListeners = new Set<string>();
 const registeredInitHandlers = new Set<string>();
+
+function getDesktopMediaQuery(): MediaQueryList | null {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    return null;
+  }
+  return window.matchMedia(DESKTOP_MEDIA_QUERY);
+}
 
 /**
  * Registers a self-contained Alpine store powering search, sorting,
@@ -23,7 +35,7 @@ const registeredInitHandlers = new Set<string>();
  * Can be instantiated independently per page (e.g. "gamesFilters", "rankingFilters").
  */
 export function registerGameFiltersStore(
-  AlpineInstance: typeof Alpine,
+  AlpineInstance: Alpine,
   config: GameFiltersStoreConfig = {},
 ): GameFiltersStore {
   const {
@@ -42,8 +54,10 @@ export function registerGameFiltersStore(
       return existing;
     }
 
-    const isDesktopViewport =
-      typeof window !== "undefined" ? window.innerWidth >= 1024 : true;
+    const desktopMediaQuery = getDesktopMediaQuery();
+    const isDesktopViewport = desktopMediaQuery
+      ? desktopMediaQuery.matches
+      : true;
 
     const dispatchChange = () => {
       if (typeof window !== "undefined" && window.document?.body) {
@@ -122,9 +136,10 @@ export function registerGameFiltersStore(
         reactiveStore.menuOpen = false;
       },
       syncViewport() {
-        if (typeof window === "undefined") return;
+        const mql = getDesktopMediaQuery();
+        if (!mql) return;
         const reactiveStore = getReactiveStore() ?? this;
-        reactiveStore.isDesktop = window.innerWidth >= 1024;
+        reactiveStore.isDesktop = mql.matches;
       },
       setSort(option: GameSortOption) {
         const reactiveStore = getReactiveStore() ?? this;
@@ -165,15 +180,12 @@ export function registerGameFiltersStore(
 
     AlpineInstance.store(storeName, store);
 
-    if (
-      typeof window !== "undefined" &&
-      !registeredResizeListeners.has(storeName)
-    ) {
-      registeredResizeListeners.add(storeName);
-      window.addEventListener("resize", () => {
+    if (desktopMediaQuery && !registeredMediaListeners.has(storeName)) {
+      registeredMediaListeners.add(storeName);
+      desktopMediaQuery.addEventListener("change", (event) => {
         const current = getReactiveStore();
         if (current) {
-          current.isDesktop = window.innerWidth >= 1024;
+          current.isDesktop = event.matches;
         }
       });
     }

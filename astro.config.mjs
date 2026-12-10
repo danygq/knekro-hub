@@ -98,5 +98,5 @@ export default defineConfig({
     plugins: [tailwindcss()],
   },
 
-  integrations: [alpinejs()],
+  integrations: [alpinejs({ entrypoint: "/src/lib/alpine/entrypoint.ts" })],
 });
