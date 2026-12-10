@@ -1,7 +1,7 @@
 ---
 module: pitfalls
 owner_area: repo-wide
-last_verified_against_commit: 1ccbd29
+last_verified_against_commit: b440ad9
 depends_on: [architecture, data-layer, integrations]
 ---
 
@@ -28,8 +28,8 @@ High-signal rules verified in source. Check this before editing timestamps, DB w
    - `createSupabaseAdminClient()` (`src/lib/supabase-admin.ts`) bypasses RLS and is strictly for webhooks, lazy VOD backfill, and CLI scripts.
    - Keep the placeholder URL/key fallback in `src/lib/createSupabaseServerClient.ts` and `src/lib/db-client.ts` intact so SSR builds and imports do not crash when env vars are absent.
 
-6. **Node 24 compatibility for modules shared with `scripts/*.ts`.**
-   Astro/app code can use the `@/*` path alias (`tsconfig.json`), **but** `scripts/*.ts` run directly on Node 24 (`node scripts/...`) without Vite/tsconfig path resolution. Any `src/lib/*` module imported by `scripts/` (e.g., `src/lib/twitch/*`, `covers.ts`, `igdb.ts`, `steamgriddb.ts`, `steam-tags.ts`, `time.ts`, `supabase-admin.ts`) must:
+6. **Node 24 compatibility for modules shared with `scripts/*.ts` and `tests/**/*.test.ts`.**
+   Astro/app code can use the `@/*` path alias (`tsconfig.json`), **but** `scripts/*.ts` and `tests/**/*.test.ts` run directly on Node (`node scripts/...`, `node --test ...`) without Vite/tsconfig path resolution. Any `src/lib/*` module imported by `scripts/` or `tests/` (e.g., `src/lib/twitch/*`, `covers.ts`, `igdb.ts`, `steamgriddb.ts`, `steam-tags.ts`, `time.ts`, `supabase-admin.ts`, `streams.ts`, `games.ts`, `ranking.ts`, `rankingClips.ts`) must:
    - Use relative imports with explicit `.ts` extensions (`./igdb.ts`, `../time.ts`).
    - Read secrets with both `process.env` and `import.meta?.env` (Node scripts do not have Vite's `import.meta.env`).
 

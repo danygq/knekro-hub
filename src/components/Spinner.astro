@@ -1,10 +1,8 @@
 ---
 import { LoaderCircle } from "@lucide/astro";
-import type { HTMLAttributes } from "astro/types";
+import type { ComponentProps } from "astro/types";
 
-interface Props extends HTMLAttributes<"svg"> {
-  class?: string;
-}
+type Props = ComponentProps<typeof LoaderCircle>;
 
 const { class: className = "w-4 h-4 text-(--knk-primary)", ...rest } =
   Astro.props;

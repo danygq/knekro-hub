@@ -14,7 +14,7 @@ import {
   fetchGames,
   loadGameFilterOptions,
   normalizeGameStatuses,
-} from "./games";
+} from "./games.ts";
 
 export interface RankingGameItem {
   id: number;

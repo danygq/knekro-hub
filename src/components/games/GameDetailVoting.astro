@@ -166,7 +166,7 @@ const voteClass = voteTier ? `knk-vote-${voteTier}` : "knk-vote-muted";
                   ]}
                 >
                   <template x-if={`burstingVote === ${n}`}>
-                    <VoteBurst :class="{ 'neutral': isRetracting }" />
+                    <VoteBurst bindClass="{ 'neutral': isRetracting }" />
                   </template>
                   {n}
                 </button>

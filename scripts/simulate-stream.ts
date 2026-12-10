@@ -12,6 +12,7 @@
  */
 
 import crypto from "node:crypto";
+import { parseArgs } from "node:util";
 import { DEFAULT_TWITCH_BROADCASTER_ID } from "../src/lib/twitch/constants.ts";
 import { toMadridDateTimeString } from "../src/lib/time.ts";
 

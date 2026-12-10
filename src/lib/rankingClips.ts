@@ -10,12 +10,12 @@ import type {
   RankingClipItem,
   RankingClipSummary,
 } from "@/types";
-import { fetchClips, loadClipFilterOptions } from "./clips";
-import { loadRankingCategoryBySlug } from "./ranking";
-import { getStreamMadridEpoch, toMadridDateTimeString } from "./time";
-import { buildClipUpsertPayload } from "./twitch/clips";
-import { DEFAULT_TWITCH_BROADCASTER_ID } from "./twitch/constants";
-import { getHelixClipsByIds } from "./twitch/helix";
+import { fetchClips, loadClipFilterOptions } from "./clips.ts";
+import { loadRankingCategoryBySlug } from "./ranking.ts";
+import { getStreamMadridEpoch, toMadridDateTimeString } from "./time.ts";
+import { buildClipUpsertPayload } from "./twitch/clips.ts";
+import { DEFAULT_TWITCH_BROADCASTER_ID } from "./twitch/constants.ts";
+import { getHelixClipsByIds } from "./twitch/helix.ts";
 
 export interface LocalClipPodiumPlacement {
   rank: 1 | 2 | 3;

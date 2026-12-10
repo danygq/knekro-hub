@@ -15,13 +15,13 @@ import {
   getCalendarMonthBounds,
   getStreamMadridEpoch,
   toMadridDateTimeString,
-} from "./time";
-import { isIgnoredTwitchCategory } from "./twitch/constants";
+} from "./time.ts";
+import { isIgnoredTwitchCategory } from "./twitch/constants.ts";
 import {
   backfillMissingStreamVods,
   buildTwitchSegmentUrl,
   buildTwitchStreamUrl,
-} from "./twitch/vods";
+} from "./twitch/vods.ts";
 
 /**
  * Calculates continuous category transition segments with start times, end times,
