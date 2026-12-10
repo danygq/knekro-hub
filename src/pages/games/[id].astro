@@ -130,6 +130,5 @@ const statuses = canEdit ? await loadGameStatuses(dbClient) : [];
 </Layout>
 
 <script>
-  import htmx from "htmx.org";
-  (window as any).htmx = htmx;
+  import "@/lib/htmx-client";
 </script>

@@ -1,30 +1,15 @@
 ---
-import {
-  CircleX,
-  ExternalLink,
-  Play,
-  Tv,
-  Clock,
-  Calendar as CalendarIcon,
-  Star,
-} from "@lucide/astro";
+import { CircleX, ExternalLink, Play, Tv } from "@lucide/astro";
 import TwitchLogo from "@/components/TwitchLogo.astro";
 ---
 
-<!-- Backdrop for mobile & desktop drawer -->
-<div
-  class="knk-stream-backdrop"
-  :class="{ 'open': drawerOpen }"
-  @click="close()"
-  aria-hidden="true"
-></div>
-
-<!-- Aside Drawer Panel -->
-<aside
-  class="knk-stream-aside-panel"
-  :class="{ 'open': drawerOpen }"
+<!-- Off-canvas Stream Detail Drawer -->
+<dialog
+  x-ref="drawerDialog"
+  closedby="any"
   aria-label="Detalle del directo"
-  @keydown.escape.window="close()"
+  class="knk-stream-drawer"
+  @close="handleDialogClose()"
 >
   <!-- Sticky Header -->
   <div class="sticky top-0 z-20 flex items-center justify-between px-5 py-4 border-b border-(--knk-line) bg-(--knk-surface-2)">
@@ -37,6 +22,7 @@ import TwitchLogo from "@/components/TwitchLogo.astro";
 
     <button
       type="button"
+      autofocus
       @click="close()"
       class="knk-notch-sm inline-flex items-center justify-center size-8 text-(--knk-text-muted) hover:text-(--knk-text) bg-(--knk-surface) border border-(--knk-line) hover:border-(--knk-line-strong) transition-colors cursor-pointer"
       aria-label="Cerrar panel"
@@ -46,7 +32,7 @@ import TwitchLogo from "@/components/TwitchLogo.astro";
   </div>
 
   <!-- Drawer Body -->
-  <div class="flex-1 min-h-0 px-5 pt-5 space-y-6 overflow-y-auto">
+  <div class="flex-1 min-h-0 px-5 pt-5 space-y-6 overflow-y-auto overscroll-contain">
     <!-- Date Header -->
     <div class="border-b border-(--knk-line) pb-4">
       <p class="knk-eyebrow mb-1">Fecha seleccionada</p>
@@ -363,4 +349,4 @@ import TwitchLogo from "@/components/TwitchLogo.astro";
       </div>
     </template>
   </div>
-</aside>
+</dialog>

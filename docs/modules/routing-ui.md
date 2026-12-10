@@ -1,7 +1,7 @@
 ---
 module: routing-ui
 owner_area: frontend
-last_verified_against_commit: 6b1c68c
+last_verified_against_commit: 68fbe88
 depends_on: [data-layer, data-layer-rpcs, auth]
 ---
 
@@ -18,7 +18,7 @@ File-based Astro SSR routing (`src/pages/`). All pages wrap `src/layouts/Layout.
 | `/`                     | `pages/index.astro`                                                            | Live/offline bar, conditional Twitch player, click-to-load offline chat facade / deferred live chat, recent streams, recent games | `loadHomeStreams` (`get_recent_streams`), `loadRecentGames` (`get_recent_games_v2`)                 |
 | `/games`                | `pages/games.astro`                                                            | Filter drawer (`GameFilterPanel`), search/sort (`GamesLayout`), 24-card grid + infinite scroll                                    | `loadGameFilterOptions`, `fetchGames` (`get_user_games_v2`), `knk_games_preferences` cookie         |
 | `/games/[id]`           | `pages/games/[id].astro`                                                       | Detail view: cover/name/status/Steam editors (`owner`/`manager`), tags, voting, stream history                                    | `loadGameById` (`get_game_by_id_v4`) + `userHasAnyRole` in parallel; async `waitUntil` VOD backfill |
-| `/streams`              | `pages/streams/index.astro`                                                    | Monthly calendar (`LUN–DOM`), responsive aside `StreamDetailDrawer`, monthly game podium/table                                    | `loadStreamsForCalendar` (`get_streams_by_date_range_v2`); async `waitUntil` VOD backfill           |
+| `/streams`              | `pages/streams/index.astro`                                                    | Monthly calendar (`LUN–DOM`), responsive native `<dialog>` `StreamDetailDrawer`, monthly game podium/table                        | `loadStreamsForCalendar` (`get_streams_by_date_range_v2`); async `waitUntil` VOD backfill           |
 | `/streams/[id]`         | `pages/streams/[id].astro`                                                     | Broadcast hero, VOD/live CTA, multi-stream day siblings, chronological timeline (`?t=` links)                                     | `loadStreamById` (`get_stream_by_id_v2`) + sibling check; async `waitUntil` VOD backfill            |
 | `/clips`                | `pages/clips.astro`                                                            | Clips catalog: year/month/game/duplicate/ranking filters, sort, infinite grid, on-demand modal                                    | `loadClipFilterOptions` (`get_clip_filter_options`), `fetchClips` (`get_clips`)                     |
 | `/ranking`              | `pages/ranking/index.astro`                                                    | Rankings hub (`ranking_categories`) + guest persistence notice                                                                    | `loadRankingCategories`                                                                             |
@@ -66,17 +66,23 @@ File-based Astro SSR routing (`src/pages/`). All pages wrap `src/layouts/Layout.
 
 ## Progressive Interactivity & State Contracts
 
-The interactive catalog pages (`/games`, `/clips`, `/ranking/*`) share an **Alpine.js + HTMX** contract:
+The interactive catalog pages (`/games`, `/clips`, `/ranking/*`) share an **Alpine.js + HTMX** contract, while global Alpine initialization and lightweight interactive overlays use the official `@astrojs/alpinejs` entrypoint:
 
-1. **Decoupled Alpine stores:**
-   - Games (`/games`) & Game Rankings (`/ranking/*`): `registerGameFiltersStore` (`src/lib/filters-store.ts`) instantiates `$store.gamesFilters` (with `changeEvent: "filter-changed"`) or `$store.rankingFilters` (with `changeEvent: "ranking-filter-changed"`). Tracks `isDesktop`, `menuOpen`, `query`, `sort`, `offset`, `limit`, and tri-state `status`/`tag` sets (`included`/`excluded`).
-   - Clips (`/clips`, `/ranking/clips`): `registerClipsFiltersStore` (`src/lib/clips-filters-store.ts`) registers `$store.clipsFilters` (`changeEvent: "clips-filter-changed"` or ranking-specific event), while `registerClipPlayerStore` registers `$store.clipPlayer` for the on-demand iframe modal (`ClipPlayerModal.astro`) and `$store.clipPodium` syncs podium state.
-2. **HTMX + OOB swap loop:**
+1. **Consolidated Alpine entrypoint & scoped HTMX loading:**
+   - `astro.config.mjs` configures `alpinejs({ entrypoint: "/src/lib/alpine/entrypoint.ts" })` so a single Alpine instance boots per page (with `Window.Alpine` and `Window.htmx` typed in `src/env.d.ts`).
+   - `src/lib/alpine/entrypoint.ts` registers reusable `Alpine.data(...)` components (`voteOverlay` from `src/lib/alpine/vote-overlay.ts`, `streamCalendarDrawer` from `src/lib/alpine/stream-calendar-drawer.ts`), wires native `<dialog>` Safari light-dismiss fallbacks (`src/lib/alpine/dialog-utils.ts`), and exposes `onAlpineReady` for page store registration.
+   - `src/lib/htmx-client.ts` initializes `htmx.org` once on `window.htmx` and is imported only on HTMX-powered routes (`/games`, `/games/[id]`, `/clips`, `/ranking/*`) so `/` and `/streams` ship zero HTMX JS.
+2. **Decoupled Alpine stores (`matchMedia` responsive tracking):**
+   - Games (`/games`) & Game Rankings (`/ranking/*`): `registerGameFiltersStore` (`src/lib/filters-store.ts`) instantiates `$store.gamesFilters` (with `changeEvent: "filter-changed"`) or `$store.rankingFilters` (with `changeEvent: "ranking-filter-changed"`). Tracks `isDesktop` via `window.matchMedia("(min-width: 1024px)")`, `menuOpen`, `query`, `sort`, `offset`, `limit`, and tri-state `status`/`tag` sets (`included`/`excluded`).
+   - Clips (`/clips`, `/ranking/clips`): Split by domain under `src/lib/clips/`: `filters-store.ts` (`registerClipsFiltersStore` → `$store.clipsFilters`, `matchMedia`-backed `isDesktop`), `player-store.ts` (`registerClipPlayerStore` → `$store.clipPlayer` for the on-demand `<dialog>` `ClipPlayerModal.astro`), and `podium-store.ts` (`registerClipPodiumStore` → `$store.clipPodium`, imported only on `/ranking/clips`).
+3. **Native `<dialog>` overlays:**
+   - `ClipPlayerModal.astro` and `StreamDetailDrawer.astro` use native `<dialog>` elements opened via `showModal()` with `closedby="any"` (paired with the feature-detected `pointerdown`/`pointerup` light-dismiss fallback in `dialog-utils.ts` for Safari) and pure CSS `overscroll-behavior: contain` scroll containment in `src/styles/base.css` and `src/styles/pages/streams.css`.
+4. **HTMX + OOB swap loop:**
    - Filter panels (`GameFilterPanel.astro`, `ClipFilterPanel.astro`) mutate store state, call `resetOffset()`, and dispatch the store's `changeEvent` on `document.body`.
    - Search inputs (`GameSearch`, `ClipSearch`, `RankingSearch`) trigger on `input` (debounced 300ms) and `<changeEvent> from:body`, serializing store params with `hx-vals="js:..."`.
    - Sentinels (`InfiniteScrollSentinel`, `ClipInfiniteScrollSentinel`, `RankingSentinel`) trigger on `revealed` and swap `outerHTML` with the next 24 items + next sentinel.
    - API endpoints return server-rendered `.astro` cards plus `hx-swap-oob` fragments for `#visible-count`, `#total-count`, and `#filter-no-results`.
-3. **Preferences & Dual Persistence:**
+5. **Preferences & Dual Persistence:**
    - `/games` sort preference persists in the `knk_games_preferences` cookie (`src/lib/preferences.ts`), read during SSR so initial render matches the user's preferred sort without a double fetch.
    - `/ranking/*` uses Supabase (`ranking_items` / `ranking_clip_items`) when signed in and `localStorage` + `POST .../podium-preview` (`AstroContainer` via `lib/rankingPodiumRender.ts` / `lib/rankingClipPodiumRender.ts`) for guests; SortableJS handles drag-and-drop alongside hover medal actions.
    - Votes (`POST /api/games/vote`) are DB-first with `VoteBurst` particle feedback and catchphrase callouts — no client-side optimistic average math.
@@ -99,16 +105,16 @@ Use `@lucide/astro` components in `.astro` templates (compiled at build time wit
 
 Tailwind v4 via `@tailwindcss/vite`; **no config file**.
 
-| File                    | Role                                                                                          | Loaded by                                 |
-| ----------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `global.css`            | Entry importing Tailwind + `tokens.css`, `base.css`, `utilities.css`                          | `Layout.astro`                            |
-| `tokens.css`            | `--knk-*` CSS variables on `:root` (`--knk-bg`, `--knk-surface`, `--knk-primary`, etc.)       | via `global.css`                          |
-| `base.css`              | `body`, `font-size-adjust: from-font`, `::selection`, focus ring, reduced motion, `[x-cloak]` | via `global.css`                          |
-| `utilities.css`         | `.knk-notch`, `.knk-notch-sm`, `.knk-eyebrow`, `.knk-grid-bg`                                 | via `global.css`                          |
-| `filter-panel.css`      | Shared drawer/tri-state filter styles (`.knk-filter-panel`, `.knk-filter-plus`/`-minus`)      | `FilterableLayout` / page styles          |
-| `pages/games.css`       | `/games` grid, card overlay & below-the-fold `content-visibility: auto` styles                | `pages/games.astro`                       |
-| `pages/game-detail.css` | `/games/[id]` detail layout & editor styles                                                   | `pages/games/[id].astro`                  |
-| `pages/clips.css`       | `/clips` grid, modal player & below-the-fold `content-visibility: auto` styles                | `pages/clips.astro`                       |
-| `pages/ranking.css`     | `/ranking/*` Olympic podium, clip podium & below-the-fold `content-visibility: auto` styles   | `pages/ranking/*.astro`                   |
-| `pages/streams.css`     | `/streams` calendar, aside drawer, timeline & monthly podium styles                           | `pages/streams/index.astro`, `[id].astro` |
-| `pages/404.css`         | `/404` page styling                                                                           | `pages/404.astro`                         |
+| File                    | Role                                                                                                                                          | Loaded by                                 |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `global.css`            | Entry importing Tailwind + `tokens.css`, `base.css`, `utilities.css`                                                                          | `Layout.astro`                            |
+| `tokens.css`            | `--knk-*` CSS variables on `:root` (`--knk-bg`, `--knk-surface`, `--knk-primary`, etc.)                                                       | via `global.css`                          |
+| `base.css`              | `body`, `font-size-adjust: from-font`, `::selection`, focus ring, reduced motion, `[x-cloak]`, `dialog:modal`/`::backdrop` scroll containment | via `global.css`                          |
+| `utilities.css`         | `.knk-notch`, `.knk-notch-sm`, `.knk-eyebrow`, `.knk-grid-bg`                                                                                 | via `global.css`                          |
+| `filter-panel.css`      | Shared drawer/tri-state filter styles (`.knk-filter-panel`, `.knk-filter-plus`/`-minus`)                                                      | `FilterableLayout` / page styles          |
+| `pages/games.css`       | `/games` grid, card overlay & below-the-fold `content-visibility: auto` styles                                                                | `pages/games.astro`                       |
+| `pages/game-detail.css` | `/games/[id]` detail layout & editor styles                                                                                                   | `pages/games/[id].astro`                  |
+| `pages/clips.css`       | `/clips` grid, modal player & below-the-fold `content-visibility: auto` styles                                                                | `pages/clips.astro`                       |
+| `pages/ranking.css`     | `/ranking/*` Olympic podium, clip podium & below-the-fold `content-visibility: auto` styles                                                   | `pages/ranking/*.astro`                   |
+| `pages/streams.css`     | `/streams` calendar, native `<dialog>` drawer (`@starting-style` + `::backdrop`), timeline & monthly podium styles                            | `pages/streams/index.astro`, `[id].astro` |
+| `pages/404.css`         | `/404` page styling                                                                                                                           | `pages/404.astro`                         |

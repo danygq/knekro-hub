@@ -1,6 +1,6 @@
 <script>
-  import htmx from "htmx.org";
-  import Alpine from "alpinejs";
+  import "@/lib/htmx-client";
+  import { onAlpineReady } from "@/lib/alpine/entrypoint";
   import Sortable from "sortablejs";
   import type { LocalPodiumPlacement } from "@/lib/ranking";
   import { registerGameFiltersStore } from "@/lib/filters-store";
@@ -10,15 +10,15 @@
     removeLocalPodiumGame,
   } from "@/lib/rankingLocalStorage";
 
-  (window as any).Alpine = Alpine;
-  (window as any).htmx = htmx;
   (window as any).Sortable = Sortable;
 
-  registerGameFiltersStore(Alpine, {
-    storeName: "rankingFilters",
-    changeEvent: "ranking-filter-changed",
-    defaultOpenDesktop: true,
-    limit: 24,
+  onAlpineReady((alpine) => {
+    registerGameFiltersStore(alpine, {
+      storeName: "rankingFilters",
+      changeEvent: "ranking-filter-changed",
+      defaultOpenDesktop: true,
+      limit: 24,
+    });
   });
 
   function getPodiumContext(): {

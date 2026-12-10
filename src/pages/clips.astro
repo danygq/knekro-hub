@@ -100,16 +100,11 @@ const [filterOptions, { clips, total: totalClips }] = await Promise.all([
 </Layout>
 
 <script>
-  import htmx from "htmx.org";
-  import Alpine from "alpinejs";
+  import "@/lib/htmx-client";
+  import { onAlpineReady } from "@/lib/alpine/entrypoint";
   import { isValidClipSortOption } from "@/lib/clips";
-  import {
-    registerClipPlayerStore,
-    registerClipsFiltersStore,
-  } from "@/lib/clips-filters-store";
-
-  (window as any).Alpine = Alpine;
-  (window as any).htmx = htmx;
+  import { registerClipsFiltersStore } from "@/lib/clips/filters-store";
+  import { registerClipPlayerStore } from "@/lib/clips/player-store";
 
   const layoutEl =
     typeof document !== "undefined"
@@ -142,19 +137,21 @@ const [filterOptions, { clips, total: totalClips }] = await Promise.all([
   const initialHideDuplicates = layoutEl?.dataset?.initialHideDup !== "0";
   const initialRankingOnly = layoutEl?.dataset?.initialRankingOnly === "1";
 
-  registerClipsFiltersStore(Alpine, {
-    storeName: "clipsFilters",
-    changeEvent: "clips-filter-changed",
-    defaultOpenDesktop: true,
-    initialYear,
-    initialMonth,
-    initialGameIds,
-    initialQuery,
-    initialSort,
-    initialHideDuplicates,
-    initialRankingOnly,
-    limit: 24,
-  });
+  onAlpineReady((alpine) => {
+    registerClipsFiltersStore(alpine, {
+      storeName: "clipsFilters",
+      changeEvent: "clips-filter-changed",
+      defaultOpenDesktop: true,
+      initialYear,
+      initialMonth,
+      initialGameIds,
+      initialQuery,
+      initialSort,
+      initialHideDuplicates,
+      initialRankingOnly,
+      limit: 24,
+    });
 
-  registerClipPlayerStore(Alpine, "clipPlayer");
+    registerClipPlayerStore(alpine, "clipPlayer");
+  });
 </script>

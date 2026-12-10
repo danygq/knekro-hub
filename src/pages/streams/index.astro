@@ -96,86 +96,11 @@ if (dayParam) {
   <!-- Calendar & Interactive Drawer Container -->
   <div
     class="relative"
-    x-data={`{
-      selectedStreams: [],
-      activeTab: 'all',
-      selectedDateStr: '',
-      formattedDate: '',
-      todayDateStr: '${nowMadrid.slice(0, 10)}',
-      drawerOpen: false,
-      isFuture: false,
-      get selectedStream() {
-        return this.selectedStreams && this.selectedStreams.length > 0 ? this.selectedStreams[0] : null;
-      },
-      isFutureDate(dateStr) {
-        if (!dateStr) return false;
-        return dateStr > this.todayDateStr;
-      },
-      selectDay(day, preferredStreamIndex = 'all') {
-        if (!day) return;
-        this.selectedStreams = day.streams || [];
-        this.activeTab = preferredStreamIndex;
-        this.selectedDateStr = day.dateStr;
-        this.formattedDate = this.formatDate(day.dateStr);
-        this.isFuture = Boolean(day.isFuture ?? this.isFutureDate(day.dateStr));
-        this.drawerOpen = true;
-
-        if (typeof window !== 'undefined') {
-          const url = new URL(window.location.href);
-          url.searchParams.set('day', day.dateStr);
-          url.searchParams.delete('stream');
-          const search = url.searchParams.toString();
-          window.history.replaceState(null, '', url.pathname + (search ? '?' + search : '') + url.hash);
-        }
-      },
-      visibleStreams() {
-        if (!this.selectedStreams || this.selectedStreams.length === 0) return [];
-        if (this.activeTab === 'all') return this.selectedStreams;
-        const target = this.selectedStreams[this.activeTab];
-        return target ? [target] : this.selectedStreams;
-      },
-      formatDate(dateStr) {
-        if (!dateStr) return '';
-        const parts = dateStr.split('-');
-        if (parts.length !== 3) return dateStr;
-        const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-        const formatted = d.toLocaleDateString('es-ES', {
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        });
-        return formatted.charAt(0).toUpperCase() + formatted.slice(1);
-      },
-      close() {
-        this.drawerOpen = false;
-        this.selectedDateStr = '';
-
-        if (typeof window !== 'undefined') {
-          const url = new URL(window.location.href);
-          let changed = false;
-          if (url.searchParams.has('day')) {
-            url.searchParams.delete('day');
-            changed = true;
-          }
-          if (url.searchParams.has('stream')) {
-            url.searchParams.delete('stream');
-            changed = true;
-          }
-          if (changed) {
-            const search = url.searchParams.toString();
-            window.history.replaceState(null, '', url.pathname + (search ? '?' + search : '') + url.hash);
-          }
-        }
-      }
-    }`}
-    x-init={`
-      const initialDay = ${JSON.stringify(initialSelectedDay)};
-      const initialIndex = ${JSON.stringify(initialStreamIndex)};
-      if (initialDay) {
-        selectDay(initialDay, initialIndex);
-      }
-    `}
+    x-data={`streamCalendarDrawer(${JSON.stringify({
+      todayDateStr: nowMadrid.slice(0, 10),
+      initialSelectedDay,
+      initialStreamIndex,
+    })})`}
   >
     <StreamCalendar monthData={monthData} />
     <StreamMonthlyRanking
