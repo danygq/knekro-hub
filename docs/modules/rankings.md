@@ -1,7 +1,7 @@
 ---
 module: rankings
 owner_area: product
-last_verified_against_commit: 1ccbd29
+last_verified_against_commit: 756cfc0
 depends_on: [data-layer, query-optimization, routing-ui]
 ---
 
@@ -64,22 +64,20 @@ A generalized awards and ranking system for Knekro Hub, publicly accessible to a
 ### Indexes
 
 - `idx_ranking_categories_display_order` on `ranking_categories(display_order asc, id asc)`
-- `idx_ranking_items_user_id` on `ranking_items(user_id)`
 - `idx_ranking_items_category_id` on `ranking_items(category_id)`
 - `idx_ranking_items_game_id` on `ranking_items(game_id)`
-- `idx_ranking_items_user_year_cat_rank` on `ranking_items(user_id, year, category_id, rank)`
-- `idx_ranking_clip_items_user_id` on `ranking_clip_items(user_id)`
+- `ranking_items_user_year_cat_rank_key` unique index on `ranking_items(user_id, year, category_id, rank)` (also covers `user_id` prefix lookups)
 - `idx_ranking_clip_items_category_id` on `ranking_clip_items(category_id)`
 - `idx_ranking_clip_items_clip_id` on `ranking_clip_items(clip_id)`
-- `idx_ranking_clip_items_user_year_cat_rank` on `ranking_clip_items(user_id, year, category_id, rank)`
+- `ranking_clip_items_user_year_cat_rank_key` unique index on `ranking_clip_items(user_id, year, category_id, rank)` (also covers `user_id` prefix lookups)
 
 ### Row Level Security (RLS)
 
 - **`ranking_categories`**:
   - `SELECT`: `public` (`anon` and `authenticated`, `USING (true)`).
-  - `INSERT`, `UPDATE`, `DELETE`: Owner-only mutations using `public.is_owner()`.
+  - `INSERT`, `UPDATE`, `DELETE`: Owner-only mutations (`TO authenticated`) using `(select private.is_owner())`.
 - **`ranking_items` / `ranking_clip_items`**:
-  - `SELECT`: `user_id = (select auth.uid()) OR is_owner()`
+  - `SELECT`: `user_id = (select auth.uid()) OR (select private.is_owner())` (`TO authenticated`)
   - `INSERT`: `user_id = (select auth.uid())`
   - `UPDATE`: `user_id = (select auth.uid())`
   - `DELETE`: `user_id = (select auth.uid())`
