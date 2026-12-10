@@ -1,6 +1,8 @@
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
+import RankingClipPodium from "@/components/ranking/RankingClipPodium.astro";
 import RankingPodium from "@/components/ranking/RankingPodium.astro";
-import type { RankingGameItem } from "./ranking";
+import type { RankingGameItem } from "@/lib/ranking";
+import type { RankingClipItem } from "@/types";
 
 let containerPromise: Promise<AstroContainer> | null = null;
 
@@ -23,4 +25,17 @@ export async function renderRankingPodiumHtml(props: {
 }): Promise<string> {
   const container = await getContainer();
   return container.renderToString(RankingPodium, { props });
+}
+
+/**
+ * Server-renders `RankingClipPodium` to an HTML fragment string so DB-backed
+ * and local guest clip podiums share identical markup.
+ */
+export async function renderRankingClipPodiumHtml(props: {
+  categoryId: number;
+  year: number;
+  podiumItems: RankingClipItem[];
+}): Promise<string> {
+  const container = await getContainer();
+  return container.renderToString(RankingClipPodium, { props });
 }

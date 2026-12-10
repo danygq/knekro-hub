@@ -1,16 +1,9 @@
 <script>
   import "@/lib/htmx-client";
   import { onAlpineReady } from "@/lib/alpine/entrypoint";
-  import Sortable from "sortablejs";
-  import type { LocalPodiumPlacement } from "@/lib/ranking";
   import { registerGameFiltersStore } from "@/lib/filters-store";
-  import {
-    assignLocalPodiumGame,
-    getLocalPodiumItems,
-    removeLocalPodiumGame,
-  } from "@/lib/rankingLocalStorage";
-
-  (window as any).Sortable = Sortable;
+  import { gameLocalPodiumStore } from "@/lib/ranking/local-podium-store";
+  import { initRankingPodiumController } from "@/lib/ranking/podium-controller";
 
   onAlpineReady((alpine) => {
     registerGameFiltersStore(alpine, {
@@ -21,283 +14,21 @@
     });
   });
 
-  function getPodiumContext(): {
-    wrapper: HTMLElement | null;
-    isAuthenticated: boolean;
-    categoryId: number;
-    year: number;
-  } {
-    const wrapper = document.getElementById("ranking-podium-wrapper");
-    return {
-      wrapper,
-      isAuthenticated: wrapper?.dataset.authenticated === "true",
-      categoryId: Number(wrapper?.dataset.categoryId ?? "0"),
-      year: Number(wrapper?.dataset.year ?? "2026"),
-    };
-  }
-
-  function applyPodiumHtml(html: string) {
-    const wrapper = document.getElementById("ranking-podium-wrapper");
-    if (wrapper) {
-      wrapper.innerHTML = html;
-      initPodiumSortables();
-    }
-  }
-
-  async function renderGuestPodium(
-    categoryId: number,
-    year: number,
-    items: LocalPodiumPlacement[],
-  ): Promise<boolean> {
-    const res = await fetch("/api/ranking/podium-preview", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ categoryId, year, items }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      alert(err.error ?? "Error al actualizar el podio local");
-      return false;
-    }
-
-    const html = await res.text();
-    applyPodiumHtml(html);
-    return true;
-  }
-
-  async function hydrateGuestPodiumIfNeeded() {
-    const { isAuthenticated, categoryId, year } = getPodiumContext();
-    if (isAuthenticated || !categoryId) return;
-
-    const items = getLocalPodiumItems(categoryId, year);
-    if (items.length === 0) return;
-
-    try {
-      await renderGuestPodium(categoryId, year, items);
-    } catch (e) {
-      console.error("Error hydrating guest podium from localStorage:", e);
-    }
-  }
-
-  // --- Auto-scroll to Podium Logic ---
-  let isScrollingToPodium = false;
-
-  function handleAutoScrollCheck(e: MouseEvent | TouchEvent | DragEvent) {
-    const clientY =
-      "touches" in e && e.touches.length > 0
-        ? e.touches[0].clientY
-        : (e as MouseEvent).clientY;
-
-    if (clientY === undefined || clientY === null) return;
-
-    // 13vh threshold from the top
-    const threshold = window.innerHeight * 0.13;
-
-    if (clientY <= threshold && !isScrollingToPodium) {
-      const podium = document.getElementById("ranking-podium-wrapper");
-
-      // Only scroll if podium exists and is currently above the visible viewport
-      if (podium && podium.getBoundingClientRect().top < -10) {
-        isScrollingToPodium = true;
-        podium.scrollIntoView({ behavior: "smooth", block: "start" });
-
-        // Cooldown prevents jittery repeated calls during smooth scroll animation
-        setTimeout(() => {
-          isScrollingToPodium = false;
-        }, 600);
-      }
-    }
-  }
-
-  function startDragScrollMonitor() {
-    window.addEventListener("dragover", handleAutoScrollCheck, {
-      passive: true,
-    });
-    window.addEventListener("touchmove", handleAutoScrollCheck, {
-      passive: true,
-    });
-    window.addEventListener("pointermove", handleAutoScrollCheck, {
-      passive: true,
-    });
-  }
-
-  function stopDragScrollMonitor() {
-    window.removeEventListener("dragover", handleAutoScrollCheck);
-    window.removeEventListener("touchmove", handleAutoScrollCheck);
-    window.removeEventListener("pointermove", handleAutoScrollCheck);
-    isScrollingToPodium = false;
-  }
-
-  // --- Sortable Initialization ---
-  function initPodiumSortables() {
-    const gamesGrid = document.getElementById("ranking-games-grid");
-    if (gamesGrid) {
-      const existingGridSortable = Sortable.get(gamesGrid);
-      if (existingGridSortable) existingGridSortable.destroy();
-
-      new Sortable(gamesGrid, {
-        group: {
-          name: "ranking-podium-group",
-          pull: "clone",
-          put: false,
-        },
-        sort: false,
-        draggable: ".knk-ranking-card",
-        animation: 150,
-        forceFallback: true,
-        ghostClass: "sortable-ghost",
-        chosenClass: "sortable-chosen",
-        dragClass: "sortable-drag",
-        onStart: function () {
-          startDragScrollMonitor();
-        },
-        onEnd: function () {
-          stopDragScrollMonitor();
-        },
-      });
-    }
-
-    const dropzones = document.querySelectorAll(".knk-podium-dropzone");
-    dropzones.forEach((dropzone) => {
-      const dropzoneEl = dropzone as HTMLElement;
-      const existing = Sortable.get(dropzoneEl);
-      if (existing) existing.destroy();
-
-      new Sortable(dropzoneEl, {
-        group: {
-          name: "ranking-podium-group",
-          pull: true,
-          put: true,
-        },
-        animation: 150,
-        forceFallback: true,
-        draggable: ".knk-podium-item, .knk-ranking-card",
-        ghostClass: "sortable-ghost",
-        chosenClass: "sortable-chosen",
-        dragClass: "sortable-drag",
-        onStart: function (evt) {
-          startDragScrollMonitor();
-
-          const fromDropzone = evt.from as HTMLElement;
-          if (fromDropzone.classList.contains("knk-podium-dropzone")) {
-            fromDropzone.classList.add("is-dragging-out");
-          }
-        },
-        onEnd: function (evt) {
-          stopDragScrollMonitor();
-
-          const fromDropzone = evt.from as HTMLElement;
-          fromDropzone.classList.remove("is-dragging-out");
-        },
-        onAdd: function (evt) {
-          const itemEl = evt.item;
-          const gameId = itemEl.dataset.gameId;
-          const targetRank = dropzoneEl.dataset.rank;
-          const categoryId = dropzoneEl.dataset.categoryId;
-          const year = dropzoneEl.dataset.year;
-
-          Array.from(dropzoneEl.children).forEach((child) => {
-            if (child !== itemEl) {
-              (child as HTMLElement).style.display = "none";
-            }
-          });
-
-          if (gameId && targetRank && categoryId && year) {
-            (window as any).handlePodiumDrop(
-              Number(gameId),
-              Number(targetRank),
-              Number(categoryId),
-              Number(year),
-            );
-          }
-        },
-      });
-    });
-  }
-
-  document.body.addEventListener("htmx:afterSwap", () => {
-    setTimeout(initPodiumSortables, 30);
+  initRankingPodiumController({
+    wrapperId: "ranking-podium-wrapper",
+    gridId: "ranking-games-grid",
+    sortableGroupName: "ranking-podium-group",
+    cardSelector: ".knk-ranking-card",
+    dropzoneSelector: ".knk-podium-dropzone",
+    dropzoneClassName: "knk-podium-dropzone",
+    itemDatasetKey: "gameId",
+    podiumEndpoint: "/api/ranking/podium",
+    previewEndpoint: "/api/ranking/podium-preview",
+    payloadIdField: "gameId",
+    assignErrorMessage: "Error al actualizar el podio",
+    removeErrorMessage: "Error al quitar el juego del podio",
+    dropHandlerName: "handlePodiumDrop",
+    removeHandlerName: "removePodiumGame",
+    localStore: gameLocalPodiumStore,
   });
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => {
-      setTimeout(initPodiumSortables, 50);
-      void hydrateGuestPodiumIfNeeded();
-    });
-  } else {
-    setTimeout(initPodiumSortables, 50);
-    void hydrateGuestPodiumIfNeeded();
-  }
-
-  async function postAuthenticatedPodium(
-    payload: Record<string, unknown>,
-    fallbackError: string,
-  ) {
-    const res = await fetch("/api/ranking/podium", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    if (res.status === 401) {
-      window.location.href = "/auth/session-expired";
-      return;
-    }
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      alert(err.error ?? fallbackError);
-      return;
-    }
-
-    const html = await res.text();
-    applyPodiumHtml(html);
-  }
-
-  // Global Podium Handlers
-  (window as any).handlePodiumDrop = async (
-    gameId: number,
-    rank: number,
-    categoryId: number,
-    year: number,
-  ) => {
-    const { isAuthenticated } = getPodiumContext();
-
-    try {
-      if (isAuthenticated) {
-        await postAuthenticatedPodium(
-          { action: "assign", gameId, rank, categoryId, year },
-          "Error al actualizar el podio",
-        );
-      } else {
-        const items = assignLocalPodiumGame(categoryId, year, gameId, rank);
-        await renderGuestPodium(categoryId, year, items);
-      }
-    } catch (e) {
-      console.error("Error updating podium:", e);
-    }
-  };
-
-  (window as any).removePodiumGame = async (
-    rank: number,
-    categoryId: number,
-    year: number,
-  ) => {
-    const { isAuthenticated } = getPodiumContext();
-
-    try {
-      if (isAuthenticated) {
-        await postAuthenticatedPodium(
-          { action: "remove", rank, categoryId, year },
-          "Error al quitar el juego del podio",
-        );
-      } else {
-        const items = removeLocalPodiumGame(categoryId, year, rank);
-        await renderGuestPodium(categoryId, year, items);
-      }
-    } catch (e) {
-      console.error("Error removing game from podium:", e);
-    }
-  };
 </script>

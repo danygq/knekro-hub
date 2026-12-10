@@ -1,31 +1,33 @@
 ---
 module: rankings
 owner_area: product
-last_verified_against_commit: f5a061b
+last_verified_against_commit: 6a378e6
 depends_on: [data-layer, query-optimization, routing-ui]
 ---
 
 # Rankings — awards & classification module
 
-**Status: confirmed & implemented (Issues #61, #91, #107).**
+**Status: confirmed & implemented (Issues #61, #91, #107, #129).**
 
 ## Purpose
 
-A generalized awards and ranking system for Knekro Hub, publicly accessible to all visitors:
+A generalized, multi-year awards and ranking system for Knekro Hub, publicly accessible to all visitors:
 
-- Hub page at `/ranking` displays categories/tracks (`ranking_categories` table).
-- Standalone category ranking pages with reusable sidebar filter panel (`GameFilterPanel`):
-  - `/ranking/goty` (`goty.astro`): Overall Game of the Year (status + tag filters).
-  - `/ranking/completados` (`completados.astro`): Games with "Completado" status (`scope_status_id = 1`); shows tag/genre filters only (`showStatusFilters={false}`).
-  - `/ranking/vuela-alto` (`vuela-alto.astro`): Games with "Vuela Alto" status (`scope_status_id = 2`); shows tag/genre filters only (`showStatusFilters={false}`).
-  - `/ranking/roguelike` (`roguelike.astro`): Games with any roguelike tag (`68, 250, 251, 252`, `scope_tag_mode = any`); shows both status + tag filters scoped to the roguelike pool.
-  - `/ranking/terror` (`terror.astro`): Games with any terror tag (`289, 290`, `scope_tag_mode = any`); shows both status + tag filters scoped to the terror pool.
-  - `/ranking/incremental` (`incremental.astro`): Games with incremental tag (`149`); shows both status + tag filters scoped to the incremental pool.
-  - `/ranking/ad` (`ad.astro`): Games with "#AD" status (`scope_status_id = 3`); shows tag/genre filters only (`showStatusFilters={false}`).
-  - `/ranking/clips` (`clips.astro`): **Clip of the Year** ranking backed by `public.clips` + `public.ranking_clip_items` (`src/lib/rankingClips.ts`, `src/lib/rankingClipsLocalStorage.ts`), supporting 16:9 drag-and-drop & medal-button podiums, on-demand Twitch clip preview modal, and `owner`/`manager` moderation/import controls (`/api/ranking/clips/curate`).
+- Hub page at `/ranking` displays current-year (`CURRENT_RANKING_YEAR`) categories/tracks (`ranking_categories` table) and an **"Años anteriores"** archive section once `PAST_RANKING_YEARS` is non-empty (`src/lib/ranking/categories-config.ts`).
+- Year-scoped archive hubs at `/ranking/[year]` (e.g. `/ranking/2026`, handled by `src/pages/ranking/[slug].astro`) list all tracks for that year linking to `/ranking/[year]/[slug]`.
+- Unified game category tracks (`src/pages/ranking/[slug].astro` for the current year and `src/pages/ranking/[year]/[slug].astro` for year-prefixed tracks), driven declaratively by `RANKING_GAME_CATEGORY_SCOPES` in `src/lib/ranking/categories-config.ts` with reusable sidebar filter panel (`GameFilterPanel`):
+  - `/ranking/goty`: Overall Game of the Year (status + tag filters).
+  - `/ranking/completados`: Games with "Completado" status (`scopeStatusIds = [1]`); shows tag/genre filters only (`showStatusFilters: false`).
+  - `/ranking/vuela-alto`: Games with "Vuela Alto" status (`scopeStatusIds = [2]`); shows tag/genre filters only (`showStatusFilters: false`).
+  - `/ranking/roguelike`: Games with any roguelike tag (`68, 250, 251, 252`, `scopeTagMode: "any"`); shows both status + tag filters scoped to the roguelike pool.
+  - `/ranking/terror`: Games with any terror tag (`289, 290`, `scopeTagMode: "any"`); shows both status + tag filters scoped to the terror pool.
+  - `/ranking/incremental`: Games with incremental tag (`149`, `scopeTagMode: "any"`); shows both status + tag filters scoped to the incremental pool.
+  - `/ranking/ad`: Games with "#AD" status (`scopeStatusIds = [3]`); shows tag/genre filters only (`showStatusFilters: false`).
+- **Clip of the Year** at `/ranking/clips` (`src/pages/ranking/clips.astro`) and `/ranking/[year]/clips` (`src/pages/ranking/[year]/[slug].astro`), both sharing `RankingClipCategoryView.astro`, backed by `public.clips` + `public.ranking_clip_items` (`src/lib/rankingClips.ts`), supporting 16:9 drag-and-drop & medal-button podiums, on-demand Twitch clip preview modal, and `owner`/`manager` moderation/import controls (`/api/ranking/clips/curate`).
 - Dual persistence mode based on session authentication (`Astro.locals.user`):
-  - **Authenticated users**: Podiums load from and persist to Supabase (`ranking_items` for games, `ranking_clip_items` for clips, both with `user_id`) via `POST /api/ranking/podium` and `POST /api/ranking/clips/podium`.
-  - **Unauthenticated guests**: Podiums load from and persist to browser `localStorage` (`knk_ranking_podiums` via `src/lib/rankingLocalStorage.ts` and `knk_ranking_clip_podiums` via `src/lib/rankingClipsLocalStorage.ts`) keyed by `${year}:${categoryId}`, and render via the stateless read-only `POST /api/ranking/podium-preview` and `POST /api/ranking/clips/podium-preview` endpoints.
+  - **Authenticated users**: Podiums load from and persist to Supabase (`ranking_items` for games, `ranking_clip_items` for clips, both with `user_id`) via `POST /api/ranking/podium` and `POST /api/ranking/clips/podium` (rendered via the shared `AstroContainer` singleton in `src/lib/ranking/podium-render.ts`).
+  - **Unauthenticated guests**: Podiums load from and persist to browser `localStorage` (`knk_ranking_podiums` and `knk_ranking_clip_podiums` via `createLocalPodiumStore` in `src/lib/ranking/local-podium-store.ts`) keyed by `${year}:${categoryId}`, and render via the stateless read-only `POST /api/ranking/podium-preview` and `POST /api/ranking/clips/podium-preview` endpoints. Client drag-and-drop, smooth auto-scroll, hydration, and handlers are unified in `src/lib/ranking/podium-controller.ts`.
+- Unknown years or slugs return HTTP `404` via `Astro.rewrite("/404")`.
 - Safe redirects for backward compatibility:
   - `/rankings` &rarr; 308 redirect to `/ranking`
 

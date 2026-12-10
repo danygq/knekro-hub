@@ -1,0 +1,108 @@
+---
+import RankingHub from "@/components/ranking/RankingHub.astro";
+import RankingPodiumScript from "@/components/ranking/RankingPodiumScript.astro";
+import RankingSectionLayout from "@/components/ranking/RankingSectionLayout.astro";
+import Layout from "@/layouts/Layout.astro";
+import {
+  loadRankingCategories,
+  loadRankingCategoryPageData,
+} from "@/lib/ranking";
+import {
+  CURRENT_RANKING_YEAR,
+  getRankingGameCategoryScope,
+  parseRankingYear,
+} from "@/lib/ranking/categories-config";
+import { CACHE_TAGS } from "@/lib/server-cache";
+import "@/styles/pages/ranking.css";
+
+const slug = Astro.params.slug ?? "";
+const parsedYear = parseRankingYear(slug);
+const isYearHub = parsedYear !== null;
+
+const dbClient = Astro.locals.supabase;
+const user = Astro.locals.user;
+
+let hubCategories: Awaited<ReturnType<typeof loadRankingCategories>> = [];
+let pageData: Awaited<ReturnType<typeof loadRankingCategoryPageData>> = null;
+let categoryScope: ReturnType<typeof getRankingGameCategoryScope> = null;
+
+if (isYearHub) {
+  Astro.cache.set({
+    maxAge: 300,
+    swr: 3600,
+    tags: [CACHE_TAGS.rankingCategories],
+  });
+  hubCategories = await loadRankingCategories(dbClient);
+} else {
+  Astro.cache.set(false);
+  categoryScope = getRankingGameCategoryScope(slug);
+  if (!categoryScope) {
+    return Astro.rewrite("/404");
+  }
+
+  pageData = await loadRankingCategoryPageData(dbClient, {
+    slug,
+    year: CURRENT_RANKING_YEAR,
+    userId: user?.id,
+    scopeStatusIds: categoryScope.scopeStatusIds,
+    scopeTagIds: categoryScope.scopeTagIds,
+    scopeTagMode: categoryScope.scopeTagMode,
+  });
+
+  if (!pageData) {
+    return Astro.rewrite("/404");
+  }
+}
+---
+
+{isYearHub && parsedYear !== null ? (
+  <Layout
+    title={`Rankings ${parsedYear}`}
+    description={`Categorías y rankings de la comunidad de Knekro en ${parsedYear}.`}
+  >
+    <RankingHub
+      categories={hubCategories}
+      year={parsedYear}
+      basePath={`/ranking/${parsedYear}`}
+      backHref="/ranking"
+      backLabel="Volver a rankings"
+    />
+  </Layout>
+) : (
+  pageData &&
+  categoryScope && (
+    <>
+      <Layout
+        user={user}
+        title={`Ranking ${pageData.category.name} ${pageData.year}`}
+        description={`Votación y ranking de ${pageData.category.name} ${pageData.year} en Knekro Hub.`}
+      >
+        <link
+          slot="head"
+          rel="preconnect"
+          href="https://images.igdb.com"
+          crossorigin
+        />
+        <RankingSectionLayout
+          category={pageData.category}
+          year={pageData.year}
+          podiumItems={pageData.podiumItems}
+          initialGames={pageData.initialGames}
+          totalGames={pageData.totalGames}
+          isAuthenticated={Boolean(user)}
+          scopeStatusIds={categoryScope.scopeStatusIds}
+          scopeTagIds={categoryScope.scopeTagIds}
+          scopeTagMode={categoryScope.scopeTagMode}
+          filterStatuses={pageData.filterStatuses}
+          filterTags={pageData.filterTags}
+          showStatusFilters={categoryScope.showStatusFilters}
+          showTagFilters={categoryScope.showTagFilters}
+          backHref="/ranking"
+          backLabel="Volver a rankings"
+        />
+      </Layout>
+
+      <RankingPodiumScript />
+    </>
+  )
+)}

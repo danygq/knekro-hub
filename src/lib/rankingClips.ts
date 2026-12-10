@@ -11,6 +11,7 @@ import type {
   RankingClipSummary,
 } from "@/types";
 import { fetchClips, loadClipFilterOptions } from "./clips.ts";
+import { CURRENT_RANKING_YEAR } from "./ranking/categories-config.ts";
 import { loadRankingCategoryBySlug } from "./ranking.ts";
 import { getStreamMadridEpoch, toMadridDateTimeString } from "./time.ts";
 import { buildClipUpsertPayload } from "./twitch/clips.ts";
@@ -125,8 +126,7 @@ export async function loadPodiumClipsByIds(
   }
 
   return items
-    .slice()
-    .sort((a, b) => a.rank - b.rank)
+    .toSorted((a, b) => a.rank - b.rank)
     .flatMap((item) => {
       const clip = clipsById.get(item.clipId);
       if (!clip) return [];
@@ -164,7 +164,7 @@ export async function loadClipRankingPageData(
     userId?: string;
   } = {},
 ): Promise<ClipRankingPageData | null> {
-  const { slug = "clips", year = 2026, userId } = options;
+  const { slug = "clips", year = CURRENT_RANKING_YEAR, userId } = options;
 
   const category = await loadRankingCategoryBySlug(client, slug);
   if (!category) return null;

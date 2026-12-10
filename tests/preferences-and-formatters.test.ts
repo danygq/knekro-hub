@@ -4,7 +4,7 @@ import {
   formatAvg,
   normalizeGameStatuses,
   parseIdList,
-} from "../src/lib/games.ts";
+} from "../src/lib/games/formatters.ts";
 import {
   parseGamesPreferences,
   resolveGameSortOption,

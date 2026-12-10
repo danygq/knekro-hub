@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
-import { renderRankingClipPodiumHtml } from "@/lib/rankingClipPodiumRender";
+import { CURRENT_RANKING_YEAR } from "@/lib/ranking/categories-config";
+import { renderRankingClipPodiumHtml } from "@/lib/ranking/podium-render";
 import {
   assignPodiumClip,
   loadPodiumClips,
@@ -31,7 +32,13 @@ export const POST: APIRoute = async ({ request, locals, cache }) => {
     );
   }
 
-  const { action, categoryId, clipId, rank, year = 2026 } = body;
+  const {
+    action,
+    categoryId,
+    clipId,
+    rank,
+    year = CURRENT_RANKING_YEAR,
+  } = body;
 
   if (!categoryId || !rank) {
     return new Response(

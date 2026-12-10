@@ -4,13 +4,15 @@ import { MoveRight } from "@lucide/astro";
 
 interface Props {
   category: RankingCategory;
+  basePath?: string;
 }
 
-const { category } = Astro.props;
+const { category, basePath = "/ranking" } = Astro.props;
+const normalizedBasePath = basePath.replace(/\/+$/, "") || "/ranking";
 ---
 
 <a
-  href={`/ranking/${category.slug}`}
+  href={`${normalizedBasePath}/${category.slug}`}
   class="knk-ranking-panel-btn group w-full text-left no-underline knk-notch-lg"
 >
   {category.cover_url && (

@@ -1,0 +1,134 @@
+---
+import RankingClipCategoryView from "@/components/ranking/RankingClipCategoryView.astro";
+import RankingPodiumScript from "@/components/ranking/RankingPodiumScript.astro";
+import RankingSectionLayout from "@/components/ranking/RankingSectionLayout.astro";
+import Layout from "@/layouts/Layout.astro";
+import { loadRankingCategoryPageData } from "@/lib/ranking";
+import {
+  getRankingGameCategoryScope,
+  parseRankingYear,
+} from "@/lib/ranking/categories-config";
+import { loadClipRankingPageData } from "@/lib/rankingClips";
+import { userHasAnyRole } from "@/lib/roles";
+import "@/styles/pages/ranking.css";
+
+Astro.cache.set(false);
+
+const parsedYear = parseRankingYear(Astro.params.year);
+const slug = Astro.params.slug ?? "";
+
+if (parsedYear === null) {
+  return Astro.rewrite("/404");
+}
+
+const dbClient = Astro.locals.supabase;
+const user = Astro.locals.user;
+const backHref = `/ranking/${parsedYear}`;
+const backLabel = `Volver a rankings ${parsedYear}`;
+const isClips = slug === "clips";
+
+let clipPageData: Awaited<ReturnType<typeof loadClipRankingPageData>> = null;
+let canModerate = false;
+let gamePageData: Awaited<ReturnType<typeof loadRankingCategoryPageData>> =
+  null;
+let categoryScope: ReturnType<typeof getRankingGameCategoryScope> = null;
+
+if (isClips) {
+  [clipPageData, canModerate] = await Promise.all([
+    loadClipRankingPageData(dbClient, {
+      slug: "clips",
+      year: parsedYear,
+      userId: user?.id,
+    }),
+    user
+      ? userHasAnyRole(dbClient, user.id, ["owner", "manager"])
+      : Promise.resolve(false),
+  ]);
+
+  if (!clipPageData) {
+    return Astro.rewrite("/404");
+  }
+} else {
+  categoryScope = getRankingGameCategoryScope(slug);
+  if (!categoryScope) {
+    return Astro.rewrite("/404");
+  }
+
+  gamePageData = await loadRankingCategoryPageData(dbClient, {
+    slug,
+    year: parsedYear,
+    userId: user?.id,
+    scopeStatusIds: categoryScope.scopeStatusIds,
+    scopeTagIds: categoryScope.scopeTagIds,
+    scopeTagMode: categoryScope.scopeTagMode,
+  });
+
+  if (!gamePageData) {
+    return Astro.rewrite("/404");
+  }
+}
+---
+
+{isClips && clipPageData ? (
+  <Layout
+    user={user}
+    title={`Ranking ${clipPageData.category.name} ${clipPageData.year}`}
+    description={`Votación y ranking de ${clipPageData.category.name} ${clipPageData.year} en Knekro Hub.`}
+  >
+    <link
+      slot="head"
+      rel="preconnect"
+      href="https://static-cdn.jtvnw.net"
+      crossorigin
+    />
+    <RankingClipCategoryView
+      category={clipPageData.category}
+      year={clipPageData.year}
+      podiumItems={clipPageData.podiumItems}
+      initialClips={clipPageData.initialClips}
+      totalClips={clipPageData.totalClips}
+      filterOptions={clipPageData.filterOptions}
+      isAuthenticated={Boolean(user)}
+      canModerate={canModerate}
+      backHref={backHref}
+      backLabel={backLabel}
+    />
+  </Layout>
+) : (
+  gamePageData &&
+  categoryScope && (
+    <>
+      <Layout
+        user={user}
+        title={`Ranking ${gamePageData.category.name} ${gamePageData.year}`}
+        description={`Votación y ranking de ${gamePageData.category.name} ${gamePageData.year} en Knekro Hub.`}
+      >
+        <link
+          slot="head"
+          rel="preconnect"
+          href="https://images.igdb.com"
+          crossorigin
+        />
+        <RankingSectionLayout
+          category={gamePageData.category}
+          year={gamePageData.year}
+          podiumItems={gamePageData.podiumItems}
+          initialGames={gamePageData.initialGames}
+          totalGames={gamePageData.totalGames}
+          isAuthenticated={Boolean(user)}
+          scopeStatusIds={categoryScope.scopeStatusIds}
+          scopeTagIds={categoryScope.scopeTagIds}
+          scopeTagMode={categoryScope.scopeTagMode}
+          filterStatuses={gamePageData.filterStatuses}
+          filterTags={gamePageData.filterTags}
+          showStatusFilters={categoryScope.showStatusFilters}
+          showTagFilters={categoryScope.showTagFilters}
+          backHref={backHref}
+          backLabel={backLabel}
+        />
+      </Layout>
+
+      <RankingPodiumScript />
+    </>
+  )
+)}

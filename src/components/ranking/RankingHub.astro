@@ -1,24 +1,44 @@
 ---
+import { CURRENT_RANKING_YEAR } from "@/lib/ranking/categories-config";
 import type { RankingCategory } from "@/types";
+import { MoveRight } from "@lucide/astro";
+import RankingBackButton from "./RankingBackButton.astro";
 import RankingCategoryPanel from "./RankingCategoryPanel.astro";
 import RankingGuestBanner from "./RankingGuestBanner.astro";
 
 interface Props {
   categories: RankingCategory[];
-  isAuthenticated?: boolean;
+  year?: number;
+  basePath?: string;
+  pastYears?: readonly number[];
+  backHref?: string;
+  backLabel?: string;
 }
 
-const { categories } = Astro.props;
+const {
+  categories,
+  year = CURRENT_RANKING_YEAR,
+  basePath = "/ranking",
+  pastYears = [],
+  backHref,
+  backLabel = "Volver a rankings",
+} = Astro.props;
 ---
 
 <div class="mb-10">
+  {backHref && (
+    <div class="mb-4">
+      <RankingBackButton href={backHref} label={backLabel} />
+    </div>
+  )}
+
   <p class="knk-eyebrow mb-2">Premios y Clasificaciones</p>
   <h1 class="font-(--font-display) text-3xl sm:text-4xl tracking-tight text-balance">
-    Rankings del Canal
+    {backHref ? `Rankings del Canal ${year}` : "Rankings del Canal"}
   </h1>
   <p class="mt-2 text-sm text-(--knk-text-muted) max-w-xl leading-relaxed">
     Selecciona una sección para gestionar o consultar el podio (Oro, Plata y
-    Bronce) del año 2026.
+    Bronce) del año {year}.
   </p>
 
   <RankingGuestBanner server:defer />
@@ -26,6 +46,36 @@ const { categories } = Astro.props;
 
 <div class="knk-ranking-hub-grid">
   {categories.map((category) => (
-    <RankingCategoryPanel category={category} />
+    <RankingCategoryPanel category={category} basePath={basePath} />
   ))}
 </div>
+
+{pastYears.length > 0 && (
+  <section class="mt-14 pt-10 border-t border-(--knk-line)">
+    <div class="mb-5">
+      <p class="knk-eyebrow mb-1">Archivo</p>
+      <h2 class="font-(--font-display) text-xl sm:text-2xl tracking-tight text-white">
+        Años anteriores
+      </h2>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+      {pastYears.map((pastYear) => (
+        <a
+          href={`/ranking/${pastYear}`}
+          class="group flex items-center justify-between gap-3 px-4 py-3.5 bg-(--knk-surface) border border-(--knk-line) hover:border-(--knk-line-strong) transition-colors knk-notch-sm no-underline"
+        >
+          <div>
+            <span class="block font-(--font-display) text-lg text-white group-hover:text-(--knk-primary) transition-colors tabular-nums">
+              {pastYear}
+            </span>
+            <span class="block text-xs text-(--knk-text-muted)">
+              Ver categorías de {pastYear}
+            </span>
+          </div>
+          <MoveRight class="size-4 shrink-0 text-(--knk-primary)" />
+        </a>
+      ))}
+    </div>
+  </section>
+)}

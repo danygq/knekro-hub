@@ -5,11 +5,18 @@ import {
   hasSupabaseAuthCookie,
   isSessionExpiredError,
 } from "./lib/createSupabaseServerClient";
+import { parseRankingYear } from "./lib/ranking/categories-config";
 
 function normalizePathname(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith("/")
     ? pathname.slice(0, -1)
     : pathname;
+}
+
+function isPublicRankingYearHub(pathname: string): boolean {
+  if (!pathname.startsWith("/ranking/")) return false;
+  const segment = pathname.slice("/ranking/".length);
+  return !segment.includes("/") && parseRankingYear(segment) !== null;
 }
 
 function isPublicCacheableRoute(pathname: string): boolean {
@@ -18,6 +25,7 @@ function isPublicCacheableRoute(pathname: string): boolean {
     pathname.startsWith("/streams/") ||
     pathname === "/clips" ||
     pathname === "/ranking" ||
+    isPublicRankingYearHub(pathname) ||
     pathname === "/api/clips/search" ||
     pathname === "/api/ranking/search" ||
     pathname === "/sitemap.xml"

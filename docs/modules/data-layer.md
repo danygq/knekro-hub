@@ -1,7 +1,7 @@
 ---
 module: data-layer
 owner_area: backend
-last_verified_against_commit: f5a061b
+last_verified_against_commit: 6a378e6
 depends_on: []
 ---
 
@@ -425,7 +425,6 @@ Full SQL definitions and detailed parameter contracts live in [`data-layer-rpcs.
 | Client                 | File                                                                            | Key                               | Use                                                                                |
 | ---------------------- | ------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------- |
 | Per-request SSR client | `src/lib/createSupabaseServerClient.ts` (re-exported by `src/lib/db-client.ts`) | `PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Auth (`getUser`) + RLS-scoped queries + vote/ranking mutations in pages/API routes |
-| Browser client         | `src/lib/db-client.ts` (`supabaseClient`)                                       | `PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Legacy non-vote client reads (avoid for new code; prefer SSR/API routes)           |
 | Admin server client    | `src/lib/supabase-admin.ts`                                                     | `SUPABASE_SERVICE_ROLE_KEY`       | Server-only RLS-bypassing mutations (EventSub webhooks, VOD backfill, CLI scripts) |
 
 The SSR client is created per request in `src/middleware.ts` (`Astro.locals.supabase`) so each call carries the user's cookies/JWT. Both `createSupabaseServerClient.ts` and `db-client.ts` fall back to a valid placeholder URL/key when env is absent so import-time `createClient` cannot crash SSR builds — intentional, keep it. `createSupabaseAdminClient()` reads both `process.env` and `import.meta.env` so it works in Astro SSR and standalone Node 24 CLI scripts.

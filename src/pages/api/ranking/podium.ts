@@ -4,7 +4,8 @@ import {
   loadPodiumGames,
   removePodiumGame,
 } from "@/lib/ranking";
-import { renderRankingPodiumHtml } from "@/lib/rankingPodiumRender";
+import { CURRENT_RANKING_YEAR } from "@/lib/ranking/categories-config";
+import { renderRankingPodiumHtml } from "@/lib/ranking/podium-render";
 
 export const POST: APIRoute = async ({ request, locals, cache }) => {
   cache.set(false);
@@ -32,7 +33,13 @@ export const POST: APIRoute = async ({ request, locals, cache }) => {
     );
   }
 
-  const { action, categoryId, gameId, rank, year = 2026 } = body;
+  const {
+    action,
+    categoryId,
+    gameId,
+    rank,
+    year = CURRENT_RANKING_YEAR,
+  } = body;
 
   if (!categoryId || !rank) {
     return new Response(
