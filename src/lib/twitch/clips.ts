@@ -82,7 +82,7 @@ export function selectClipsForIngestion(
   for (const weekClips of byWeek.values()) {
     const eligible = weekClips
       .filter((c) => c.view_count >= CLIP_INGEST_WEEKLY_FLOOR)
-      .sort((a, b) => {
+      .toSorted((a, b) => {
         if (b.view_count !== a.view_count) return b.view_count - a.view_count;
         return a.created_at.localeCompare(b.created_at);
       })
@@ -224,7 +224,7 @@ export function computeVodDuplicateAssignments(
   }
 
   for (const videoRows of byVideo.values()) {
-    const ranked = [...videoRows].sort((a, b) => {
+    const ranked = videoRows.toSorted((a, b) => {
       const aApproved = a.curated_state === "approved" ? 1 : 0;
       const bApproved = b.curated_state === "approved" ? 1 : 0;
       if (bApproved !== aApproved) return bApproved - aApproved;
@@ -300,7 +300,7 @@ export function computeClipEligibility(
 
   for (const weekRows of byWeek.values()) {
     weekRows
-      .sort((a, b) => {
+      .toSorted((a, b) => {
         if (b.view_count !== a.view_count) return b.view_count - a.view_count;
         return a.clip_created_at.localeCompare(b.clip_created_at);
       })

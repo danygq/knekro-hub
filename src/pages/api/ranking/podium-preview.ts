@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { loadPodiumGamesByIds, type LocalPodiumPlacement } from "@/lib/ranking";
-import { renderRankingPodiumHtml } from "@/lib/rankingPodiumRender";
+import { CURRENT_RANKING_YEAR } from "@/lib/ranking/categories-config";
+import { renderRankingPodiumHtml } from "@/lib/ranking/podium-render";
 
 const VALID_RANKS = new Set([1, 2, 3]);
 
@@ -64,7 +65,9 @@ export const POST: APIRoute = async ({ request, locals, cache }) => {
   }
 
   const categoryId = Number((body as { categoryId?: unknown }).categoryId);
-  const year = Number((body as { year?: unknown }).year ?? 2026);
+  const year = Number(
+    (body as { year?: unknown }).year ?? CURRENT_RANKING_YEAR,
+  );
   const items = parsePreviewItems((body as { items?: unknown }).items ?? []);
 
   if (

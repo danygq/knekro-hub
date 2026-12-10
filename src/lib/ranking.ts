@@ -10,11 +10,9 @@ import type {
   RankingCategory,
   Tag,
 } from "@/types";
-import {
-  fetchGames,
-  loadGameFilterOptions,
-  normalizeGameStatuses,
-} from "./games.ts";
+import { extractEmbeddedStatuses } from "./games/formatters.ts";
+import { fetchGames, loadGameFilterOptions } from "./games/queries.ts";
+import { CURRENT_RANKING_YEAR } from "./ranking/categories-config.ts";
 import { CACHE_TAGS, withRuntimeCache } from "./server-cache.ts";
 
 export interface RankingGameItem {
@@ -32,18 +30,6 @@ export interface RankingGameItem {
     vote_count: number | null;
     statuses: GameStatusRef[];
   } | null;
-}
-
-function extractEmbeddedStatuses(rawGameStatuses: unknown): GameStatusRef[] {
-  if (!Array.isArray(rawGameStatuses)) return [];
-  const flattened = rawGameStatuses.flatMap((entry: any) =>
-    Array.isArray(entry?.status)
-      ? entry.status
-      : entry?.status
-        ? [entry.status]
-        : [],
-  );
-  return normalizeGameStatuses(flattened);
 }
 
 /**
@@ -201,8 +187,7 @@ export async function loadPodiumGamesByIds(
   }
 
   return items
-    .slice()
-    .sort((a, b) => a.rank - b.rank)
+    .toSorted((a, b) => a.rank - b.rank)
     .flatMap((item) => {
       const game = gamesById.get(item.gameId);
       if (!game) return [];
@@ -250,7 +235,7 @@ export async function loadRankingCategoryPageData(
 ): Promise<RankingCategoryPageData | null> {
   const {
     slug,
-    year = 2026,
+    year = CURRENT_RANKING_YEAR,
     userId,
     scopeStatusIds,
     scopeTagIds,

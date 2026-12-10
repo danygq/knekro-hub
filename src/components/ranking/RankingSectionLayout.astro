@@ -24,6 +24,8 @@ interface Props {
   filterTags?: Tag[];
   showStatusFilters?: boolean;
   showTagFilters?: boolean;
+  backHref?: string;
+  backLabel?: string;
 }
 
 const {
@@ -40,6 +42,8 @@ const {
   filterTags = [],
   showStatusFilters = true,
   showTagFilters = true,
+  backHref = "/ranking",
+  backLabel = "Volver a rankings",
 } = Astro.props;
 
 const storeName = "rankingFilters";
@@ -54,7 +58,7 @@ const hasMore = initialGames.length < totalGames;
   <!-- Top Navigation & Header -->
   <div class="mb-8">
     <div class="mb-4">
-      <RankingBackButton href="/ranking" label="Volver a rankings" />
+      <RankingBackButton href={backHref} label={backLabel} />
     </div>
 
     <div class="flex flex-wrap items-start justify-between gap-4">

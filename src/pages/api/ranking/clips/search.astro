@@ -9,6 +9,7 @@ import {
   loadClipFilterOptions,
 } from "@/lib/clips";
 import { parseIdList } from "@/lib/games";
+import { CURRENT_RANKING_YEAR } from "@/lib/ranking/categories-config";
 import { userHasAnyRole } from "@/lib/roles";
 
 export const partial = true;
@@ -22,7 +23,9 @@ const categoryId = Math.max(
   Number(Astro.url.searchParams.get("category_id") ?? "0") || 0,
 );
 const podiumYear =
-  Number(Astro.url.searchParams.get("podium_year") ?? "2026") || 2026;
+  Number(
+    Astro.url.searchParams.get("podium_year") ?? String(CURRENT_RANKING_YEAR),
+  ) || CURRENT_RANKING_YEAR;
 
 const q = (Astro.url.searchParams.get("q") ?? "").trim();
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseVoteValue } from "../src/lib/games.ts";
+import { parseVoteValue } from "../src/lib/games/formatters.ts";
 import { toMadridDateTimeString } from "../src/lib/time.ts";
 import {
   computeVodBackfillMaxPages,

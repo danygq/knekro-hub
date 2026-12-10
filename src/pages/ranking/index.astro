@@ -2,6 +2,10 @@
 import Layout from "@/layouts/Layout.astro";
 import RankingHub from "@/components/ranking/RankingHub.astro";
 import { loadRankingCategories } from "@/lib/ranking";
+import {
+  CURRENT_RANKING_YEAR,
+  PAST_RANKING_YEARS,
+} from "@/lib/ranking/categories-config";
 import { CACHE_TAGS } from "@/lib/server-cache";
 import "@/styles/pages/ranking.css";
 
@@ -20,5 +24,10 @@ const categories = await loadRankingCategories(dbClient);
   title="Rankings de la Comunidad"
   description="Categorías y rankings de la comunidad de Knekro."
 >
-  <RankingHub categories={categories} />
+  <RankingHub
+    categories={categories}
+    year={CURRENT_RANKING_YEAR}
+    basePath="/ranking"
+    pastYears={PAST_RANKING_YEARS}
+  />
 </Layout>

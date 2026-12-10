@@ -3,6 +3,7 @@ import RankingGameCard from "@/components/ranking/RankingGameCard.astro";
 import RankingSentinel from "@/components/ranking/RankingSentinel.astro";
 import { parseIdList } from "@/lib/games";
 import { loadRankingSearchGames } from "@/lib/ranking";
+import { CURRENT_RANKING_YEAR } from "@/lib/ranking/categories-config";
 import { CACHE_TAGS } from "@/lib/server-cache";
 
 export const partial = true;
@@ -17,7 +18,9 @@ const dbClient = Astro.locals.supabase;
 
 const q = (Astro.url.searchParams.get("q") ?? "").trim();
 const categoryId = Number(Astro.url.searchParams.get("category_id") ?? "1");
-const year = Number(Astro.url.searchParams.get("year") ?? "2026");
+const year = Number(
+  Astro.url.searchParams.get("year") ?? String(CURRENT_RANKING_YEAR),
+);
 const offset = Math.max(0, Number(Astro.url.searchParams.get("offset") ?? "0"));
 const limit = Math.min(
   48,
