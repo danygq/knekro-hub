@@ -5,6 +5,7 @@ import TwitchLogo from "@/components/TwitchLogo.astro";
 import { loadStreamById } from "@/lib/streams";
 import { formatSpanishFullDate, formatStreamStartTime } from "@/lib/time";
 import { ChevronLeft, Clock, ExternalLink, Tv } from "@lucide/astro";
+import { CACHE_TAGS } from "@/lib/server-cache";
 import "@/styles/pages/streams.css";
 
 const idParam = Astro.params.id;
@@ -20,12 +21,26 @@ if (
 }
 
 const dbClient = Astro.locals.supabase;
-const user = Astro.locals.user;
 
 const stream = await loadStreamById(dbClient, streamId);
 
 if (!stream) {
+  Astro.cache.set(false);
   return Astro.rewrite("/404");
+}
+
+if (stream.ended_at != null) {
+  Astro.cache.set({
+    maxAge: 3600,
+    swr: 86400,
+    tags: [CACHE_TAGS.stream(streamId)],
+  });
+} else {
+  Astro.cache.set({
+    maxAge: 15,
+    swr: 30,
+    tags: [CACHE_TAGS.streamsLive, CACHE_TAGS.stream(streamId)],
+  });
 }
 
 const formattedDate = formatSpanishFullDate(stream.started_at);
@@ -44,7 +59,6 @@ const siblingStreams = Array.isArray(siblingData) ? siblingData : [];
 ---
 
 <Layout
-  user={user}
   title={`Directo del ${formattedDate}`}
   description={`Historial y categorías emitidas en el directo del ${formattedDate} en el canal de Knekro.`}
 >

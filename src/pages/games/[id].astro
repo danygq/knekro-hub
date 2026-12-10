@@ -12,6 +12,8 @@ import { userHasAnyRole } from "@/lib/roles";
 import { ChevronLeft } from "@lucide/astro";
 import "@/styles/pages/game-detail.css";
 
+Astro.cache.set(false);
+
 const idParam = Astro.params.id;
 const gameId = Number(idParam);
 

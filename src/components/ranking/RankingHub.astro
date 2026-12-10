@@ -1,14 +1,14 @@
 ---
 import type { RankingCategory } from "@/types";
-import { Info } from "@lucide/astro";
 import RankingCategoryPanel from "./RankingCategoryPanel.astro";
+import RankingGuestBanner from "./RankingGuestBanner.astro";
 
 interface Props {
   categories: RankingCategory[];
   isAuthenticated?: boolean;
 }
 
-const { categories, isAuthenticated = false } = Astro.props;
+const { categories } = Astro.props;
 ---
 
 <div class="mb-10">
@@ -21,15 +21,7 @@ const { categories, isAuthenticated = false } = Astro.props;
     Bronce) del año 2026.
   </p>
 
-  {!isAuthenticated && (
-    <div class="mt-4 inline-flex items-start sm:items-center gap-2.5 px-3.5 py-2.5 text-xs text-(--knk-text-muted) bg-(--knk-surface) border border-(--knk-line) knk-notch-sm">
-      <Info class="size-4 shrink-0 text-(--knk-primary) mt-0.5 sm:mt-0" />
-      <span>
-        Modo invitado: tus rankings se guardan localmente en este navegador.
-        Inicia sesión con Twitch para guardarlos en tu cuenta.
-      </span>
-    </div>
-  )}
+  <RankingGuestBanner server:defer />
 </div>
 
 <div class="knk-ranking-hub-grid">

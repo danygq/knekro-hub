@@ -2,18 +2,23 @@
 import Layout from "@/layouts/Layout.astro";
 import RankingHub from "@/components/ranking/RankingHub.astro";
 import { loadRankingCategories } from "@/lib/ranking";
+import { CACHE_TAGS } from "@/lib/server-cache";
 import "@/styles/pages/ranking.css";
 
+Astro.cache.set({
+  maxAge: 300,
+  swr: 3600,
+  tags: [CACHE_TAGS.rankingCategories],
+});
+
 const dbClient = Astro.locals.supabase;
-const user = Astro.locals.user;
 
 const categories = await loadRankingCategories(dbClient);
 ---
 
 <Layout
-  user={user}
   title="Rankings de la Comunidad"
   description="Categorías y rankings de la comunidad de Knekro."
 >
-  <RankingHub categories={categories} isAuthenticated={Boolean(user)} />
+  <RankingHub categories={categories} />
 </Layout>

@@ -6,7 +6,8 @@ import {
   removePodiumClip,
 } from "@/lib/rankingClips";
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async ({ request, locals, cache }) => {
+  cache.set(false);
   const dbClient = locals.supabase;
   const user = locals.user;
 

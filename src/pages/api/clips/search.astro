@@ -9,6 +9,15 @@ import {
   loadClipFilterOptions,
 } from "@/lib/clips";
 import { parseIdList } from "@/lib/games";
+import { CACHE_TAGS } from "@/lib/server-cache";
+
+export const partial = true;
+
+Astro.cache.set({
+  maxAge: 60,
+  swr: 300,
+  tags: [CACHE_TAGS.clipsCatalog],
+});
 
 const dbClient = Astro.locals.supabase;
 

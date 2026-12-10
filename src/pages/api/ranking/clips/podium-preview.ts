@@ -41,7 +41,8 @@ function parsePreviewItems(raw: unknown): LocalClipPodiumPlacement[] | null {
  * Stateless read-only endpoint that server-renders `RankingClipPodium` HTML
  * from guest `localStorage` placements using public `clips` metadata.
  */
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async ({ request, locals, cache }) => {
+  cache.set(false);
   let body: unknown;
   try {
     body = await request.json();

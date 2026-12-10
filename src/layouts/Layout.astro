@@ -2,8 +2,7 @@
 // Layout.astro
 import "@/styles/global.css";
 import type { User } from "@supabase/supabase-js";
-import LoginButton from "@/components/LoginButton.astro";
-import UserMenu from "@/components/UserMenu.astro";
+import AuthNav from "@/components/AuthNav.astro";
 import { Menu, X } from "@lucide/astro";
 import SpeedInsights from "@vercel/speed-insights/astro";
 
@@ -18,7 +17,6 @@ interface Props {
 }
 
 let {
-  user = Astro.locals.user,
   title,
   description = "Explora la biblioteca de juegos jugados en directo por Knekro, calendario de emisiones, comunidad y votaciones.",
   image = "/android-chrome-192x192.png",
@@ -160,7 +158,15 @@ const pageTitle = title
               Discord
             </a>
             <div class="w-px h-6 bg-(--knk-line) hidden md:block"></div>
-            {user ? <UserMenu user={user} /> : <LoginButton />}
+            <div class="min-w-11 sm:min-w-[216px] flex items-center justify-end">
+              <AuthNav server:defer>
+                <div
+                  slot="fallback"
+                  aria-hidden="true"
+                  class="knk-notch h-11 w-11 sm:h-9 sm:w-[216px] bg-(--knk-surface-2) border border-(--knk-line) animate-pulse"
+                />
+              </AuthNav>
+            </div>
           </div>
         </div>
       </div>

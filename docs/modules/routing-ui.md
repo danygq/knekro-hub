@@ -1,7 +1,7 @@
 ---
 module: routing-ui
 owner_area: frontend
-last_verified_against_commit: 1ccbd29
+last_verified_against_commit: f8630c6
 depends_on: [data-layer, data-layer-rpcs, auth]
 ---
 
@@ -53,7 +53,16 @@ File-based Astro SSR routing (`src/pages/`). All pages wrap `src/layouts/Layout.
 
 ## Layout & Page Composition
 
-`src/layouts/Layout.astro` provides the sticky header (`Juegos`, `Clips`, `Directos`, `Rankings`, Twitch/Discord CTAs, mobile Alpine menu), auth switch (`Astro.locals.user` → `UserMenu` or `LoginButton`), self-hosted Space Grotesk & Inter fonts (`public/fonts/`), `<main>`, `<footer>`, and SEO props (`title` prefixed as `Knekro Hub - [Section]`, `description`, `image`, `type`, `canonicalUrl`, `noindex`, `slot="head"`).
+`src/layouts/Layout.astro` provides the sticky header (`Juegos`, `Clips`, `Directos`, `Rankings`, Twitch/Discord CTAs, mobile Alpine menu), deferred auth switch (`<AuthNav server:defer />` with a fixed-size fallback placeholder to avoid CLS), self-hosted Space Grotesk & Inter fonts (`public/fonts/`), `<main>`, `<footer>`, and SEO props (`title` prefixed as `Knekro Hub - [Section]`, `description`, `image`, `type`, `canonicalUrl`, `noindex`, `slot="head"`). `astro.config.mjs` enables conservative link prefetching (`prefetch: { defaultStrategy: "hover" }`) and `cacheVercel()`.
+
+## Caching & Partial Rendering Contracts
+
+- **HTMX Partials (`export const partial = true`):** All 9 HTMX `.astro` fragment endpoints under `src/pages/api/` (`games/{search,vote,card,status,name,cover}.astro`, `clips/search.astro`, `ranking/search.astro`, `ranking/clips/search.astro`) declare `export const partial = true` so Astro emits raw HTML fragments instead of full `<!DOCTYPE html>` document wrappers.
+- **Tier 1 Edge CDN Route Cache (`Astro.cache`):**
+  - Public, user-agnostic routes set `Astro.cache.set({ maxAge, swr, tags })` using `CACHE_TAGS` from `src/lib/server-cache.ts`: `/streams`, `/streams/[id]` (15s/30s live, 1h/24h finished), `/clips`, `/ranking`, `/api/clips/search`, and `/api/ranking/search`.
+  - Personalized/auth-aware routes (`/` , `/games`, `/games/[id]`, `/ranking/{goty,completados,vuela-alto,roguelike,terror,incremental,ad,clips}`, `/api/games/*`, `/api/ranking/*` podium & clip endpoints, plus Server Islands `AuthNav.astro` and `RankingGuestBanner.astro`) explicitly call `Astro.cache.set(false)` / `cache.set(false)`.
+- **Tier 2 Vercel Runtime Cache (`withRuntimeCache`):** Shared public Supabase read loaders (`loadGameFilterOptions`, `loadHomeStreams`, `loadRankingCategories`, `loadClipFilterOptions`) use `withRuntimeCache` (`namespace: "knekro-hub"`) in `src/lib/server-cache.ts`, transparently passing through in local dev/tests.
+- **Granular Invalidation (`invalidateCacheTags`):** Twitch EventSub webhook handlers (`/api/webhooks/twitch`) and admin mutation routes (`/api/games/{status,name,cover,steam}`, `/api/ranking/clips/curate`) call `invalidateCacheTags(tags, cache)` to purge both CDN tags and Runtime Cache tags simultaneously.
 
 ## Progressive Interactivity & State Contracts
 
@@ -74,12 +83,12 @@ The interactive catalog pages (`/games`, `/clips`, `/ranking/*`) share an **Alpi
 
 ## Component Suites (`src/components/`)
 
-- **Shell (`src/components/`):** `Layout` helpers (`LoginButton`, `UserMenu`, `TwitchLogo`, `Spinner` wrapping `@lucide/astro` `LoaderCircle`) + `icons/SteamLogo.astro`.
+- **Shell (`src/components/`):** `Layout` helpers (`AuthNav` Server Island → `LoginButton` / `UserMenu`, `TwitchLogo`, `Spinner` wrapping `@lucide/astro` `LoaderCircle`) + `icons/SteamLogo.astro`.
 - **Filters (`src/components/filters/`):** `FilterableLayout` (responsive drawer shell), `GameFilterPanel` (reusable tri-state status + tag drawer bound to Alpine store), `FilterToggleButton`.
 - **Home (`src/components/home/`):** `HomeRecentStreams` / `HomeStreamCard`, `HomeRecentGames` / `HomeGameCard`.
 - **Games (`src/components/games/`):** `GamesLayout`, `GameSearch`, `GameSortDropdown`, `GameCard`, `GameCover`, `GameStatusBadge`, `GameCommunityVotesBadge`, `GameUserVoteBadge`, `VoteOverlay`/`VoteButton`/`VoteBurst`, `InfiniteScrollSentinel`, plus `/games/[id]` detail editors (`GameDetailTags`, `GameDetailVoting`, `GameStreamHistory`, `GameCoverEditor`, `GameNameEditor`, `GameStatusEditor`, `GameSteamButton`, `GameRefreshButton`, `GameEditButton`, `GameEditPopover`).
 - **Clips (`src/components/clips/`):** `ClipsLayout`, `ClipCard`, `ClipFilterPanel`, `ClipMonthsFacet`, `ClipGamesFacet`, `ClipSearch`, `ClipSortDropdown`, `ClipInfiniteScrollSentinel`, `ClipPlayerModal`.
-- **Rankings (`src/components/ranking/`):** `RankingHub`, `RankingCategoryPanel`, `RankingSectionLayout`, `RankingBackButton`, `RankingPodium` / `RankingPodiumSlot` / `RankingGameCard` / `RankingMedalOverlay` / `RankingSearch` / `RankingSentinel` / `RankingPodiumScript`, plus clip podium suite (`RankingClipPodium`, `RankingClipPodiumSlot`, `RankingClipCard`, `RankingClipModerationBar`, `RankingClipPodiumScript`).
+- **Rankings (`src/components/ranking/`):** `RankingHub` (with `RankingGuestBanner` Server Island), `RankingCategoryPanel`, `RankingSectionLayout`, `RankingBackButton`, `RankingPodium` / `RankingPodiumSlot` / `RankingGameCard` / `RankingMedalOverlay` / `RankingSearch` / `RankingSentinel` / `RankingPodiumScript`, plus clip podium suite (`RankingClipPodium`, `RankingClipPodiumSlot`, `RankingClipCard`, `RankingClipModerationBar`, `RankingClipPodiumScript`).
 - **Streams (`src/components/streams/`):** `StreamCalendar`, `StreamDayBox`, `StreamDetailDrawer`, `StreamActivityTimeline`, `StreamMonthlyRanking`, `StreamMonthPodium`, `StreamMonthRankingTable`.
 
 ### Icons & SVGs

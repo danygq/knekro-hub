@@ -4,6 +4,9 @@ import InfiniteScrollSentinel from "@/components/games/InfiniteScrollSentinel.as
 import { fetchGames, parseIdList } from "@/lib/games";
 import type { GameSortOption } from "@/types/store";
 
+export const partial = true;
+Astro.cache.set(false);
+
 const dbClient = Astro.locals.supabase;
 const user = Astro.locals.user;
 

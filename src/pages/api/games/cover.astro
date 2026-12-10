@@ -1,6 +1,10 @@
 ---
 import { authorizeGameEditorRequest, updateGameCoverUrl } from "@/lib/games";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/server-cache";
 import GameCoverEditor from "@/components/games/GameCoverEditor.astro";
+
+export const partial = true;
+Astro.cache.set(false);
 
 const auth = await authorizeGameEditorRequest(Astro.request, Astro.locals);
 if (!auth.ok) {
@@ -36,6 +40,11 @@ if (!result.success) {
     status: result.status ?? 500,
   });
 }
+
+await invalidateCacheTags(
+  [CACHE_TAGS.game(result.gameId), CACHE_TAGS.gamesCatalog],
+  Astro.cache,
+);
 ---
 
 <GameCoverEditor

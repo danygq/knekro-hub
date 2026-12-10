@@ -17,6 +17,7 @@ import {
   toMadridDateTimeString,
 } from "./time.ts";
 import { isIgnoredTwitchCategory } from "./twitch/constants.ts";
+import { CACHE_TAGS, withRuntimeCache } from "./server-cache.ts";
 import {
   backfillMissingStreamVods,
   buildTwitchSegmentUrl,
@@ -306,25 +307,37 @@ export async function loadHomeStreams(
   client: SupabaseClient,
   limit = 5,
 ): Promise<HomeStreamsData> {
-  const { data, error } = await client.rpc("get_recent_streams", {
-    p_limit: limit,
-  });
+  try {
+    return await withRuntimeCache(
+      `streams:home:${limit}`,
+      {
+        ttl: 30,
+        tags: [CACHE_TAGS.streamsLive],
+        name: "home-streams",
+      },
+      async () => {
+        const { data, error } = await client.rpc("get_recent_streams", {
+          p_limit: limit,
+        });
 
-  if (error || !Array.isArray(data)) {
-    if (error) {
-      console.error("Error executing get_recent_streams RPC:", error);
-    }
+        if (error || !Array.isArray(data)) {
+          throw error ?? new Error("Invalid get_recent_streams payload");
+        }
+
+        const streams = data.map((raw) => mapRawStream(raw));
+        const latestStream = streams[0] ?? null;
+        const isLive = Boolean(latestStream?.is_live);
+        const recentStreams = isLive
+          ? streams.slice(1, 1 + limit)
+          : streams.slice(0, limit);
+
+        return { latestStream, isLive, recentStreams };
+      },
+    );
+  } catch (error) {
+    console.error("Error executing get_recent_streams RPC:", error);
     return { latestStream: null, isLive: false, recentStreams: [] };
   }
-
-  const streams = data.map((raw) => mapRawStream(raw));
-  const latestStream = streams[0] ?? null;
-  const isLive = Boolean(latestStream?.is_live);
-  const recentStreams = isLive
-    ? streams.slice(1, 1 + limit)
-    : streams.slice(0, limit);
-
-  return { latestStream, isLive, recentStreams };
 }
 
 /**

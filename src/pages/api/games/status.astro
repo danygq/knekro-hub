@@ -5,7 +5,11 @@ import {
   parseIdList,
   updateGameStatusesWithAudit,
 } from "@/lib/games";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/server-cache";
 import GameStatusEditor from "@/components/games/GameStatusEditor.astro";
+
+export const partial = true;
+Astro.cache.set(false);
 
 const auth = await authorizeGameEditorRequest(Astro.request, Astro.locals);
 if (!auth.ok) {
@@ -33,6 +37,11 @@ if (!result.success) {
     status: result.status ?? 500,
   });
 }
+
+await invalidateCacheTags(
+  [CACHE_TAGS.game(gameId), CACHE_TAGS.gamesCatalog, CACHE_TAGS.gamesFilters],
+  Astro.cache,
+);
 
 const statuses = await loadGameStatuses(dbClient);
 ---

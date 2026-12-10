@@ -9,6 +9,7 @@ import {
 import { resolveAndPersistStreamVod } from "@/lib/twitch/vods";
 import { DEFAULT_TWITCH_BROADCASTER_ID } from "@/lib/twitch/constants";
 import { toMadridDateTimeString } from "@/lib/time";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/server-cache";
 
 export const prerender = false;
 
@@ -35,7 +36,7 @@ interface TwitchEventSubBody {
   };
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, cache }) => {
   const secret =
     import.meta?.env?.TWITCH_EVENTSUB_SECRET ||
     process.env.TWITCH_EVENTSUB_SECRET;
@@ -206,6 +207,12 @@ export const POST: APIRoute = async ({ request }) => {
         `[Twitch EventSub] Successfully inserted stream.online: id=${insertedStream.id}, started_at=${insertedStream.started_at}`,
       );
 
+      const invalidationTags: string[] = [
+        CACHE_TAGS.streamsLive,
+        CACHE_TAGS.streamsMonth(startedAt.slice(0, 7)),
+        CACHE_TAGS.stream(insertedStream.id),
+      ];
+
       // Query broadcaster's initial stream category via Helix API
       try {
         const broadcasterId =
@@ -247,6 +254,19 @@ export const POST: APIRoute = async ({ request }) => {
           console.log(
             `[Twitch EventSub] Stream start game reconciliation for "${categoryName}": ${result.action}`,
           );
+
+          if (
+            result.action === "created" ||
+            result.action === "updated_by_name"
+          ) {
+            invalidationTags.push(
+              CACHE_TAGS.gamesFilters,
+              CACHE_TAGS.gamesCatalog,
+            );
+          }
+          if (result.game?.id) {
+            invalidationTags.push(CACHE_TAGS.game(result.game.id));
+          }
         } else {
           console.log(
             `[Twitch EventSub] Helix returned no stream category for broadcaster ${broadcasterId} on stream.online`,
@@ -259,6 +279,8 @@ export const POST: APIRoute = async ({ request }) => {
         );
       }
 
+      await invalidateCacheTags(invalidationTags, cache);
+
       return new Response(null, { status: 204 });
     }
 
@@ -270,7 +292,7 @@ export const POST: APIRoute = async ({ request }) => {
       // Query active live broadcast if currently in progress
       const { data: activeStream } = await supabaseAdmin
         .from("streams")
-        .select("id, twitch_id, vod_id")
+        .select("id, started_at, twitch_id, vod_id")
         .is("ended_at", null)
         .order("started_at", { ascending: false })
         .limit(1)
@@ -312,6 +334,24 @@ export const POST: APIRoute = async ({ request }) => {
         `[Twitch EventSub] channel.update game reconciliation for "${categoryName}": ${result.action}`,
       );
 
+      const invalidationTags: string[] = [CACHE_TAGS.streamsLive];
+      if (streamId) {
+        invalidationTags.push(CACHE_TAGS.stream(streamId));
+        if (activeStream?.started_at) {
+          invalidationTags.push(
+            CACHE_TAGS.streamsMonth(activeStream.started_at.slice(0, 7)),
+          );
+        }
+      }
+      if (result.action === "created" || result.action === "updated_by_name") {
+        invalidationTags.push(CACHE_TAGS.gamesFilters, CACHE_TAGS.gamesCatalog);
+      }
+      if (result.game?.id) {
+        invalidationTags.push(CACHE_TAGS.game(result.game.id));
+      }
+
+      await invalidateCacheTags(invalidationTags, cache);
+
       return new Response(null, { status: 204 });
     }
 
@@ -325,6 +365,7 @@ export const POST: APIRoute = async ({ request }) => {
 
       let closedStream: {
         id: number;
+        started_at: string | null;
         twitch_id: string | null;
         vod_id: string | null;
       } | null = null;
@@ -335,7 +376,7 @@ export const POST: APIRoute = async ({ request }) => {
           .from("streams")
           .update({ ended_at: endedAt })
           .eq("twitch_id", twitchId)
-          .select("id, twitch_id, vod_id");
+          .select("id, started_at, twitch_id, vod_id");
 
         if (updateError) {
           console.error(
@@ -362,7 +403,7 @@ export const POST: APIRoute = async ({ request }) => {
           .from("streams")
           .update({ ended_at: endedAt })
           .is("ended_at", null)
-          .select("id, twitch_id, vod_id");
+          .select("id, started_at, twitch_id, vod_id");
 
         if (updateError) {
           console.error(
@@ -389,6 +430,21 @@ export const POST: APIRoute = async ({ request }) => {
           event.broadcaster_user_id,
         );
       }
+
+      const invalidationTags: string[] = [
+        CACHE_TAGS.streamsLive,
+        CACHE_TAGS.streamsMonth(endedAt.slice(0, 7)),
+      ];
+      if (closedStream?.started_at) {
+        invalidationTags.push(
+          CACHE_TAGS.streamsMonth(closedStream.started_at.slice(0, 7)),
+        );
+      }
+      if (closedStream?.id) {
+        invalidationTags.push(CACHE_TAGS.stream(closedStream.id));
+      }
+
+      await invalidateCacheTags(invalidationTags, cache);
 
       return new Response(null, { status: 204 });
     }

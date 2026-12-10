@@ -10,6 +10,8 @@ import {
 import "@/styles/pages/games.css";
 import type { User } from "@supabase/auth-js";
 
+Astro.cache.set(false);
+
 const dbClient = Astro.locals.supabase;
 const user = Astro.locals.user;
 

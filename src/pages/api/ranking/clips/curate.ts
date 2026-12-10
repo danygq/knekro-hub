@@ -5,6 +5,7 @@ import {
 } from "@/lib/rankingClips";
 import { userHasAnyRole } from "@/lib/roles";
 import { createSupabaseAdminClient } from "@/lib/supabase-admin";
+import { CACHE_TAGS, invalidateCacheTags } from "@/lib/server-cache";
 import type { ClipCuratedState } from "@/types";
 
 const VALID_CURATED_STATES = new Set<ClipCuratedState>([
@@ -13,7 +14,8 @@ const VALID_CURATED_STATES = new Set<ClipCuratedState>([
   "hidden",
 ]);
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async ({ request, locals, cache }) => {
+  cache.set(false);
   const dbClient = locals.supabase;
   const user = locals.user;
 
@@ -79,6 +81,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       });
     }
 
+    await invalidateCacheTags([CACHE_TAGS.clipsCatalog], cache);
+
     return new Response(JSON.stringify({ success: true }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -105,6 +109,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         headers: { "Content-Type": "application/json" },
       });
     }
+
+    await invalidateCacheTags([CACHE_TAGS.clipsCatalog], cache);
 
     return new Response(
       JSON.stringify({

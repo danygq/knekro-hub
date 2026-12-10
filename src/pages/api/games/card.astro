@@ -2,6 +2,9 @@
 import { loadGameById } from "@/lib/games";
 import GameCard from "@/components/games/GameCard.astro";
 
+export const partial = true;
+Astro.cache.set(false);
+
 if (Astro.request.method !== "GET") {
   return new Response(null, { status: 405, headers: { Allow: "GET" } });
 }

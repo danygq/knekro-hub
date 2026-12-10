@@ -1,7 +1,7 @@
 ---
 module: auth
 owner_area: backend
-last_verified_against_commit: c4a3967
+last_verified_against_commit: f8630c6
 depends_on: [data-layer]
 ---
 
@@ -48,8 +48,9 @@ sequenceDiagram
 Session authentication is handled uniformly in **Astro middleware** (`src/middleware.ts`) before any page or component executes:
 
 1. **Client & Session Initialization**:
-   The middleware instantiates `createSupabaseServerClient(context.request, context.cookies)` and verifies the session via `supabase.auth.getUser()`.
-   The initialized client and user are set on `context.locals`:
+   The middleware (`src/middleware.ts`) checks `isPublicCacheableRoute()` first: strictly user-agnostic CDN-cacheable routes (`/streams`, `/streams/*`, `/clips`, `/ranking`, `/api/clips/search`, `/api/ranking/search`, `/sitemap.xml`) receive `createSupabasePublicClient()` (cookie-free anonymous client) and `locals.user = null` with zero `getUser()` calls or `Set-Cookie` emission.
+   For all other routes, middleware instantiates `createSupabaseServerClient(context.request, context.cookies)`. If `hasSupabaseAuthCookie(Cookie)` is `false` (no `sb-<ref>-auth-token` cookie, explicitly ignoring `sb-auth-next` and PKCE verifiers), it sets `locals.user = null` immediately without calling `supabase.auth.getUser()`.
+   When an auth cookie is present, middleware validates the session via `supabase.auth.getUser()` and exposes:
    - `context.locals.supabase`
    - `context.locals.user`
 2. **Active session**:
@@ -60,13 +61,13 @@ Session authentication is handled uniformly in **Astro middleware** (`src/middle
    Detected via `isSessionExpiredError(error)` (checks `session_expired`, `bad_jwt`, `refresh_token_not_found`, HTTP 401/403). The middleware invokes `signOut({ scope: "local" })` before headers stream, clearing stale cookies from the browser. The request continues as an unauthenticated guest (`user: null`), avoiding `ResponseSentError`.
 5. **Network / transient failures**:
    Detected as retryable fetch or 5xx server errors. Handled gracefully as `{ user: null }` so connectivity dips do not break site rendering.
-6. **Layout & Component Decoupling**:
-   `Layout.astro` and child components do NOT call async auth methods or mutate cookies. They consume `Astro.locals.user` (or `Astro.props.user`), guaranteeing safe SSR streaming without `ResponseSentError`.
+6. **Layout & Server Island Decoupling**:
+   `Layout.astro` delegates the header auth UI to `AuthNav.astro` (`server:defer`), and `RankingHub.astro` delegates the guest banner to `RankingGuestBanner.astro` (`server:defer`). Both Server Islands call `Astro.cache.set(false)` + `Cache-Control: private, no-store` and consume `Astro.locals.user` without mutating cookies directly, preventing CDN session leakage on cached shells. `LoginButton` resolves the return `next` path safely from `Referer` via `resolveSafeReturnPath()` inside Server Islands.
 
 ## Cookie client contract
 
 The helper `createSupabaseServerClient(request, cookieStore)` in `src/lib/createSupabaseServerClient.ts` centralizes client instantiation across middleware and API routes.
-It handles `cookies.getAll` (from request `Cookie` header via `parseCookieHeader`) and `cookies.setAll` (writes to Astro `cookies`, guarded with `try / catch` against late streaming writes). Uses `PUBLIC_SUPABASE_URL` + `PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+It handles `cookies.getAll` (from request `Cookie` header via `parseCookieHeader`) and `cookies.setAll` (writes to Astro `cookies`, guarded with `try / catch` against late streaming writes). Uses `PUBLIC_SUPABASE_URL` + `PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The same module also exports `createSupabasePublicClient()`, `hasSupabaseAuthCookie()`, and `resolveSafeReturnPath()`.
 
 `src/lib/db-client.ts` re-exports `createSupabaseServerClient` (as well as the legacy alias `createDbClient`) and `supabaseClient` for browser-side usage.
 
