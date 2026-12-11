@@ -5,6 +5,7 @@ import {
   fetchClips,
   isValidClipSortOption,
   loadClipFilterOptions,
+  parseCategoryIdList,
 } from "@/lib/clips";
 import { parseIdList } from "@/lib/games";
 import { CACHE_TAGS } from "@/lib/server-cache";
@@ -37,6 +38,9 @@ const initialMonth =
     : null;
 
 const initialGameIds = parseIdList(Astro.url.searchParams.get("games"));
+const initialCategoryIds = parseCategoryIdList(
+  Astro.url.searchParams.get("categories"),
+);
 const initialHideDuplicates = Astro.url.searchParams.get("hide_dup") !== "0";
 const initialRankingOnly = Astro.url.searchParams.get("ranking_only") === "1";
 
@@ -54,6 +58,7 @@ const [filterOptions, { clips, total: totalClips }] = await Promise.all([
     year: initialYear,
     month: initialMonth,
     gameIds: initialGameIds,
+    categoryIds: initialCategoryIds,
     hideDuplicates: initialHideDuplicates,
     rankingOnly: initialRankingOnly,
     sort: initialSort,
@@ -92,6 +97,7 @@ const [filterOptions, { clips, total: totalClips }] = await Promise.all([
     initialYear={initialYear}
     initialMonth={initialMonth}
     initialGameIds={initialGameIds}
+    initialCategoryIds={initialCategoryIds}
     initialQuery={q}
     initialSort={initialSort}
     initialHideDuplicates={initialHideDuplicates}
@@ -131,6 +137,14 @@ const [filterOptions, { clips, total: totalClips }] = await Promise.all([
         .filter((n) => Number.isInteger(n) && n > 0)
     : [];
 
+  const rawCategories = layoutEl?.dataset?.initialCategories ?? "";
+  const initialCategoryIds = rawCategories
+    ? rawCategories
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => /^\d+$/.test(s))
+    : [];
+
   const initialQuery = layoutEl?.dataset?.initialQuery ?? "";
   const rawSort = layoutEl?.dataset?.initialSort;
   const initialSort = isValidClipSortOption(rawSort) ? rawSort : "views_desc";
@@ -145,6 +159,7 @@ const [filterOptions, { clips, total: totalClips }] = await Promise.all([
       initialYear,
       initialMonth,
       initialGameIds,
+      initialCategoryIds,
       initialQuery,
       initialSort,
       initialHideDuplicates,

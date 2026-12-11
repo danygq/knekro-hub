@@ -148,6 +148,27 @@
   border-color: var(--knk-danger) !important;
 }
 
+/* Sidebar filter search inputs (ClipFilterPanel / GameFilterPanel).
+   Replaces the browser's default focus outline (which flashes white in dark mode
+   and gets clipped by .knk-notch-sm clip-path) with an inset primary focus ring. */
+.knk-filter-search {
+  font-family: var(--font-body), sans-serif;
+  caret-color: var(--knk-primary);
+}
+
+.knk-filter-search:focus,
+.knk-filter-search:focus-visible {
+  outline: none;
+  border-color: var(--knk-primary);
+  box-shadow: inset 0 0 0 1px var(--knk-primary);
+}
+
+.knk-filter-search::-webkit-search-cancel-button,
+.knk-filter-search::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .knk-filter-panel,
   .knk-filter-backdrop {

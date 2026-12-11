@@ -4,6 +4,7 @@ import {
   calculateActivitySegments,
   calculateMonthlyGameRankings,
 } from "../src/lib/streams.ts";
+import { isIgnoredTwitchCategory } from "../src/lib/twitch/constants.ts";
 import { toMadridDateTimeString } from "../src/lib/time.ts";
 import type {
   CalendarMonthData,
@@ -455,6 +456,74 @@ describe("calculateMonthlyGameRankings", () => {
     assert.equal(rankings[1].total_duration_text, "2 h");
   });
 
+  it("also excludes custom excludedCategoryIds passed from twitch_categories", () => {
+    const monthData: CalendarMonthData = {
+      year: 2026,
+      month: 9,
+      monthName: "Septiembre 2026",
+      prevMonth: "2026-08",
+      nextMonth: "2026-10",
+      currentMonthStr: "2026-09",
+      days: [
+        {
+          dateStr: "2026-09-01",
+          dayNumber: 1,
+          isCurrentMonth: true,
+          isToday: false,
+          isFuture: false,
+          streams: [
+            makeStream({
+              id: 1,
+              segments: [
+                {
+                  id: 1,
+                  category_id: "999888777",
+                  category_name: "Dynamic Event",
+                  start_time: "17:00",
+                  end_time: "19:00",
+                  duration_text: "2 h",
+                  duration_seconds: 7200,
+                  offset_seconds: 0,
+                  twitch_url: null,
+                  is_current: false,
+                  game_id: 501,
+                  game_name: "Dynamic Event",
+                  cover_url: null,
+                  avg_vote: null,
+                  status_names: [],
+                },
+                {
+                  id: 2,
+                  category_id: "512953",
+                  category_name: "ELDEN RING",
+                  start_time: "19:00",
+                  end_time: "20:00",
+                  duration_text: "1 h",
+                  duration_seconds: 3600,
+                  offset_seconds: 7200,
+                  twitch_url: null,
+                  is_current: false,
+                  game_id: 101,
+                  game_name: "Elden Ring",
+                  cover_url: null,
+                  avg_vote: null,
+                  status_names: [],
+                },
+              ],
+            }),
+          ],
+        },
+      ],
+    };
+
+    const rankings = calculateMonthlyGameRankings(
+      monthData,
+      new Set(["999888777"]),
+    );
+    assert.equal(rankings.length, 1);
+    assert.equal(rankings[0].game_id, 101);
+  });
+
   it("returns an empty array when monthData has no days", () => {
     const emptyMonth: CalendarMonthData = {
       year: 2026,
@@ -466,5 +535,22 @@ describe("calculateMonthlyGameRankings", () => {
       days: [],
     };
     assert.deepEqual(calculateMonthlyGameRankings(emptyMonth), []);
+  });
+});
+
+describe("isIgnoredTwitchCategory", () => {
+  it("identifies excluded categories including The Game Awards, Summer Game Fest, La Velada, and Just Chatting", () => {
+    assert.equal(isIgnoredTwitchCategory("1879354110"), true);
+    assert.equal(isIgnoredTwitchCategory(" 1879354110 "), true);
+    assert.equal(isIgnoredTwitchCategory("2091334386"), true);
+    assert.equal(isIgnoredTwitchCategory("940764735"), true);
+    assert.equal(isIgnoredTwitchCategory("509658"), true);
+  });
+
+  it("returns false for real games and empty values", () => {
+    assert.equal(isIgnoredTwitchCategory("512953"), false);
+    assert.equal(isIgnoredTwitchCategory(""), false);
+    assert.equal(isIgnoredTwitchCategory(null), false);
+    assert.equal(isIgnoredTwitchCategory(undefined), false);
   });
 });

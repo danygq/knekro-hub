@@ -1,7 +1,7 @@
 ---
 module: integrations
 owner_area: backend
-last_verified_against_commit: f5a061b
+last_verified_against_commit: cc21859
 depends_on: [data-layer]
 ---
 
@@ -22,11 +22,11 @@ Receives real-time Twitch push notifications (`prerender = false`) and writes vi
     - `channel.update`: finds active stream (`ended_at IS NULL`), runs lazy `resolveAndPersistStreamVod` if `vod_id` is missing, inserts `twitch_channel_update`, and runs `reconcileGame`.
     - `stream.offline`: closes the stream row by `twitch_id` (fallback: open row) with `ended_at` in `Europe/Madrid`, then attempts `resolveAndPersistStreamVod`.
 
-## 2. Automatic Game Reconciliation (`src/lib/twitch/reconcile-game.ts`, `constants.ts`)
+## 2. Automatic Game Reconciliation (`src/lib/twitch/reconcile-game.ts`, `categories.ts`, `constants.ts`)
 
 Triggered on `stream.online` and `channel.update`:
 
-1. **Non-game filter:** `isIgnoredTwitchCategory` skips empty/`"0"` IDs and `IGNORED_TWITCH_CATEGORIES` (`Just Chatting`, `IRL`, `Eventos especiales`, `ASMR`, `Retro`, `Games + demos`, etc.).
+1. **Non-game filter:** `isTwitchCategoryExcluded` (`src/lib/twitch/categories.ts`) skips empty/`"0"` IDs, uses `IGNORED_TWITCH_CATEGORIES` (`Just Chatting`, `IRL`, `Eventos especiales`, `The Game Awards`, `Summer Game Fest`, etc.) as a fast-path, and falls back to querying `public.twitch_categories` (`is_excluded_from_games = true`). `loadExcludedTwitchCategoryIds` caches DB exclusions via `withRuntimeCache` (`twitch:excluded-category-ids`) for monthly game rankings on `/streams`.
 2. **Lookup by `twitch_game_id`:** if found and `streamId` is present (stream live), updates `last_played_at`.
 3. **Fallback lookup by `ilike('name', ...)`:** if found without `twitch_game_id`, backfills `twitch_game_id` (and `last_played_at` if live), fetches a cover if `cover_url` is null, and syncs Steam tags if `games_tags` count is `0`.
 4. **Create new game:** inserts into `games`, inserts default status `status_id = 11` (`EN PROGRESO`) into `games_statuses`, fetches cover (`resolveGameCover`), and syncs Steam tags (`syncGameTags`).
@@ -41,7 +41,7 @@ Triggered on `stream.online` and `channel.update`:
 
 ## 3. Twitch Clips Pipeline & GitHub Actions
 
-- **Pure helpers (`src/lib/twitch/clips.ts`):** shared by both Astro SSR and Node CLI (`scripts/sync-clips.ts`).
+- **Pure helpers (`src/lib/twitch/clips.ts`):** shared by both Astro SSR and Node CLI (`scripts/sync-clips.ts`). `scripts/sync-clips.ts` also resolves `clips.category_name` for unlinked clips (`game_id IS NULL`) from `public.twitch_categories` and batched Helix `GET /helix/games?id=...` (`getHelixGamesByIds`).
   - Level 1 ingestion (`selectClipsForIngestion`): keeps `is_featured` clips, `view_count >= 20` (`CLIP_INGEST_MIN_VIEWS`), or weekly Top 20 (`CLIP_INGEST_WEEKLY_TOP_N`) with `view_count >= 10` (`CLIP_INGEST_WEEKLY_FLOOR`).
   - Duplicate clustering: groups clips sharing `video_id` within `±45s` (`CLIP_DUPLICATE_WINDOW_SECONDS`) of `vod_offset` (`duplicate_of_id` + `cluster_size`).
   - Level 2 ranking eligibility: `approved` curated clips, `view_count >= 200` (`CLIP_ELIGIBLE_ABS_VIEWS`), weekly Top 10 with `>= 50` views after 48h cooldown, or `view_count >= 150` fast-track; flags missing clips deleted after 2 misses (`CLIP_DELETION_MISS_THRESHOLD`).

@@ -1,7 +1,7 @@
 ---
 module: data-layer-rpcs
 owner_area: backend
-last_verified_against_commit: f5a061b
+last_verified_against_commit: cc21859
 depends_on: [data-layer, query-optimization]
 ---
 
@@ -383,5 +383,5 @@ $function$;
 
 ## Clips RPCs
 
-- `get_clips(...)`: Paginated search & filter RPC over `public.clips` (left-joined to `public.games`), supporting search across `title`/`creator_name`, `clip_year`/`clip_month`, `game_id[]`, `is_featured`, duplicate collapsing (`p_hide_duplicates`), ranking eligibility filtering (`p_ranking_only`), hidden guard (`p_include_hidden` gated by `(select private.is_manager_or_owner())`), sorting (`views_desc`/`asc`, `recent_desc`/`asc`, `duration_desc`/`asc`, `cluster_desc`), and `total_count` window count.
-- `get_clip_filter_options(p_year smallint default null, p_ranking_only boolean default false, p_hide_duplicates boolean default true)`: Returns `{ years, months, games }` facets with exact counts scoped to visible non-deleted clips.
+- `get_clips(...)`: Paginated search & filter RPC over `public.clips` (left-joined to `public.games` and `public.twitch_categories`), returning resolved `category_name` (`coalesce(tc.name, c.category_name)`) and supporting search across `title`/`creator_name`, `clip_year`/`clip_month`, `p_game_ids bigint[]` + `p_category_ids text[]`, `is_featured`, duplicate collapsing (`p_hide_duplicates`), ranking eligibility filtering (`p_ranking_only`), hidden guard (`p_include_hidden` gated by `(select private.is_manager_or_owner())`), sorting (`views_desc`/`asc`, `recent_desc`/`asc`, `duration_desc`/`asc`, `cluster_desc`), and `total_count` window count.
+- `get_clip_filter_options(p_year smallint default null, p_ranking_only boolean default false, p_hide_duplicates boolean default true)`: Returns `{ years, months, games, categories }` facets with exact counts scoped to visible non-deleted clips (`categories` aggregates unlinked `game_id IS NULL` clips using `public.twitch_categories` with `clips.category_name` fallback).

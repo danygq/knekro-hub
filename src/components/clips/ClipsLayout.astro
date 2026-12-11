@@ -15,6 +15,7 @@ interface Props {
   initialYear?: number | null;
   initialMonth?: number | null;
   initialGameIds?: number[];
+  initialCategoryIds?: string[];
   initialQuery?: string;
   initialSort?: ClipSortOption;
   initialHideDuplicates?: boolean;
@@ -28,6 +29,7 @@ const {
   initialYear = 2026,
   initialMonth = null,
   initialGameIds = [],
+  initialCategoryIds = [],
   initialQuery = "",
   initialSort = "views_desc",
   initialHideDuplicates = true,
@@ -47,6 +49,7 @@ const storeExpr = `$store.${storeName}`;
   data-initial-year={initialYear != null ? String(initialYear) : ""}
   data-initial-month={initialMonth != null ? String(initialMonth) : ""}
   data-initial-games={initialGameIds.join(",")}
+  data-initial-categories={initialCategoryIds.join(",")}
   data-initial-query={initialQuery}
   data-initial-sort={initialSort}
   data-initial-hide-dup={initialHideDuplicates ? "1" : "0"}
@@ -58,6 +61,7 @@ const storeExpr = `$store.${storeName}`;
     initialYear={initialYear}
     initialMonth={initialMonth}
     initialGameIds={initialGameIds}
+    initialCategoryIds={initialCategoryIds}
     initialRankingOnly={initialRankingOnly}
     initialHideDuplicates={initialHideDuplicates}
   />

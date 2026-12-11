@@ -347,6 +347,7 @@ export async function loadHomeStreams(
  */
 export function calculateMonthlyGameRankings(
   monthData: CalendarMonthData,
+  excludedCategoryIds?: ReadonlySet<string>,
 ): MonthlyGameRankingItem[] {
   if (!monthData?.days || monthData.days.length === 0) {
     return [];
@@ -372,9 +373,11 @@ export function calculateMonthlyGameRankings(
       if (!stream.segments) continue;
 
       for (const segment of stream.segments) {
+        const trimmedCategoryId = segment.category_id?.trim() ?? "";
         if (
           segment.game_id == null ||
-          isIgnoredTwitchCategory(segment.category_id)
+          isIgnoredTwitchCategory(trimmedCategoryId) ||
+          (trimmedCategoryId && excludedCategoryIds?.has(trimmedCategoryId))
         ) {
           continue;
         }

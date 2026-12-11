@@ -1,7 +1,7 @@
 ---
 module: agent-onboarding
 owner_area: repo-wide
-last_verified_against_commit: b440ad9
+last_verified_against_commit: cc21859
 depends_on: [ARCHITECTURE.md, docs/INDEX.md]
 ---
 
@@ -33,7 +33,7 @@ Only query external doc MCPs when an API, config option, or version-specific beh
 - **No new deps without reason.** Check `package.json` first; the stack is deliberately small.
 - **Don't hallucinate schema.** Confirmed tables are documented in [`docs/modules/data-layer.md`](docs/modules/data-layer.md) (and RPC definitions in [`docs/modules/data-layer-rpcs.md`](docs/modules/data-layer-rpcs.md)): `streams`,
   `twitch_channel_update`, `game_status`, `games`, `games_statuses`, `games_user_votes`, `tags`, `games_tags`, `roles`,
-  `user_roles`, `audit_logs`, `ranking_categories`, `ranking_items`, `clips`, `ranking_clip_items`. Anything else is inferred — verify against Supabase before
+  `user_roles`, `audit_logs`, `ranking_categories`, `ranking_items`, `clips`, `ranking_clip_items`, `twitch_categories`. Anything else is inferred — verify against Supabase before
   relying on it. Mark unknowns "unclear — needs confirmation".
 - **Check cross-cutting traps.** Review [`docs/PITFALLS.md`](docs/PITFALLS.md) before modifying timestamps, triggers, HTMX/Alpine stores, clips, or Node-shared `src/lib/` helpers.
 

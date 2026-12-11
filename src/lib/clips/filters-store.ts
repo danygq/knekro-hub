@@ -8,6 +8,7 @@ export interface ClipsFiltersStoreConfig {
   initialYear?: number | null;
   initialMonth?: number | null;
   initialGameIds?: number[];
+  initialCategoryIds?: string[];
   initialQuery?: string;
   initialSort?: ClipSortOption;
   initialHideDuplicates?: boolean;
@@ -24,6 +25,7 @@ export interface ClipsFiltersStore {
   year: number | null;
   month: number | null;
   gameIds: Set<string>;
+  categoryIds: Set<string>;
   hideDuplicates: boolean;
   rankingOnly: boolean;
   moderationMode: boolean;
@@ -37,6 +39,8 @@ export interface ClipsFiltersStore {
   toggleMonth(month: number): void;
   toggleGame(id: number | string): void;
   isGameActive(id: number | string): boolean;
+  toggleCategory(id: string): void;
+  isCategoryActive(id: string): boolean;
   toggleHideDuplicates(): void;
   toggleRankingOnly(): void;
   toggleModerationMode(): void;
@@ -79,6 +83,7 @@ export function registerClipsFiltersStore(
     initialYear = 2026,
     initialMonth = null,
     initialGameIds = [],
+    initialCategoryIds = [],
     initialQuery = "",
     initialSort = "views_desc",
     initialHideDuplicates = true,
@@ -116,6 +121,7 @@ export function registerClipsFiltersStore(
       year: initialYear,
       month: initialMonth,
       gameIds: new Set(initialGameIds.map((id) => String(id))),
+      categoryIds: new Set(initialCategoryIds.map((id) => String(id))),
       hideDuplicates: initialHideDuplicates,
       rankingOnly: initialRankingOnly,
       moderationMode: initialModerationMode,
@@ -166,6 +172,22 @@ export function registerClipsFiltersStore(
       isGameActive(id: number | string) {
         return this.gameIds.has(String(id));
       },
+      toggleCategory(id: string) {
+        const reactiveStore = getReactiveStore() ?? this;
+        const key = String(id);
+        const next = new Set(reactiveStore.categoryIds);
+        if (next.has(key)) {
+          next.delete(key);
+        } else {
+          next.add(key);
+        }
+        reactiveStore.categoryIds = next;
+        reactiveStore.resetOffset();
+        dispatchChange();
+      },
+      isCategoryActive(id: string) {
+        return this.categoryIds.has(String(id));
+      },
       toggleHideDuplicates() {
         const reactiveStore = getReactiveStore() ?? this;
         reactiveStore.hideDuplicates = !reactiveStore.hideDuplicates;
@@ -201,6 +223,7 @@ export function registerClipsFiltersStore(
         reactiveStore.year = initialYear;
         reactiveStore.month = null;
         reactiveStore.gameIds = new Set();
+        reactiveStore.categoryIds = new Set();
         reactiveStore.rankingOnly = false;
         reactiveStore.hideDuplicates = true;
         reactiveStore.moderationMode = false;
@@ -212,6 +235,7 @@ export function registerClipsFiltersStore(
           (this.year !== initialYear ? 1 : 0) +
           (this.month !== null ? 1 : 0) +
           (this.gameIds?.size ?? 0) +
+          (this.categoryIds?.size ?? 0) +
           (this.rankingOnly ? 1 : 0) +
           (!this.hideDuplicates ? 1 : 0) +
           (this.moderationMode ? 1 : 0)
@@ -225,6 +249,7 @@ export function registerClipsFiltersStore(
           year: reactiveStore.year != null ? String(reactiveStore.year) : "",
           month: reactiveStore.month != null ? String(reactiveStore.month) : "",
           games: Array.from(reactiveStore.gameIds ?? []).join(","),
+          categories: Array.from(reactiveStore.categoryIds ?? []).join(","),
           hide_dup: reactiveStore.hideDuplicates ? "1" : "0",
           ranking_only: reactiveStore.rankingOnly ? "1" : "0",
           mod_all: reactiveStore.moderationMode ? "1" : "0",
@@ -258,7 +283,7 @@ export function registerClipsFiltersStore(
         if (
           target &&
           (target.id === "clips-months-facet" ||
-            target.id === "clips-games-facet")
+            target.id === "clips-categories-facet")
         ) {
           AlpineInstance.initTree(target);
         }

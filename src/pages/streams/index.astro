@@ -7,6 +7,7 @@ import {
   loadStreamsForCalendar,
   calculateMonthlyGameRankings,
 } from "@/lib/streams";
+import { loadExcludedTwitchCategoryIds } from "@/lib/twitch/categories";
 import { toMadridDateTimeString } from "@/lib/time";
 import { CACHE_TAGS } from "@/lib/server-cache";
 import "@/styles/pages/streams.css";
@@ -30,11 +31,10 @@ if (monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)) {
   }
 }
 
-const monthData = await loadStreamsForCalendar(
-  dbClient,
-  selectedYear,
-  selectedMonth,
-);
+const [monthData, excludedCategoryIds] = await Promise.all([
+  loadStreamsForCalendar(dbClient, selectedYear, selectedMonth),
+  loadExcludedTwitchCategoryIds(dbClient),
+]);
 
 const selectedYearMonth = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}`;
 Astro.cache.set({
@@ -43,7 +43,10 @@ Astro.cache.set({
   tags: [CACHE_TAGS.streamsLive, CACHE_TAGS.streamsMonth(selectedYearMonth)],
 });
 
-const monthlyRankings = calculateMonthlyGameRankings(monthData);
+const monthlyRankings = calculateMonthlyGameRankings(
+  monthData,
+  excludedCategoryIds,
+);
 
 // Check if deep link ?day=YYYY-MM-DD or ?stream=ID was passed
 const dayParam = Astro.url.searchParams.get("day");
