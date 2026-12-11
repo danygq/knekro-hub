@@ -19,11 +19,32 @@ import {
 } from "./constants.ts";
 import { findHelixVodIdForStream, getHelixArchiveVideos } from "./helix.ts";
 
+export const VOD_MAX_AGE_DAYS = 60;
+const VOD_MAX_AGE_MS = VOD_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 const VOD_RETENTION_DAYS = 65;
+const VOD_RETENTION_MS = VOD_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 const VOD_RECENT_DAYS = 14;
 const VOD_RECENT_WINDOW_MS = VOD_RECENT_DAYS * 24 * 60 * 60 * 1000;
 const VOD_RETRY_LIVE_TTL_MS = 60 * 1000;
 const VOD_RETRY_ENDED_TTL_MS = 15 * 60 * 1000;
+
+export interface VodAvailabilityInput {
+  vodId: string | null | undefined;
+  vodAvailable?: boolean | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  isLive?: boolean;
+  nowMs?: number;
+}
+
+export interface StreamVodSyncRow {
+  id: number;
+  started_at: string | null;
+  ended_at: string | null;
+  twitch_id: string | null;
+  vod_id: string | null;
+  vod_available: boolean;
+}
 
 export interface VodBackfillCandidate {
   id: number | string;
@@ -75,6 +96,125 @@ export function getConfiguredBroadcasterId(): string {
     process.env.TWITCH_BROADCASTER_ID ||
     DEFAULT_TWITCH_BROADCASTER_ID
   );
+}
+
+/**
+ * Determines whether a stream's Twitch VOD is expected to be watchable:
+ * requires a non-empty `vodId`, `vodAvailable !== false`, and (for finished streams)
+ * a start time within Twitch's 60-day Partner archive retention window.
+ */
+export function isStreamVodWatchable({
+  vodId,
+  vodAvailable,
+  startedAt,
+  endedAt,
+  isLive,
+  nowMs = Date.now(),
+}: VodAvailabilityInput): boolean {
+  if (!vodId || vodAvailable === false) return false;
+  if (isLive ?? endedAt == null) return true;
+
+  const startMs = getStreamUtcStartMs(startedAt);
+  if (startMs != null && nowMs - startMs > VOD_MAX_AGE_MS) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Returns `vodId` when the stream's VOD is watchable, or `null` otherwise.
+ */
+export function resolveWatchableVodId(
+  input: VodAvailabilityInput,
+): string | null {
+  return isStreamVodWatchable(input) ? String(input.vodId) : null;
+}
+
+/**
+ * Collects unique `vod_id`s not present in `activeArchiveIds` that should be
+ * verified directly against Helix `/helix/videos?id=...` during VOD sync.
+ */
+export function collectVodIdsToVerify(
+  streams: StreamVodSyncRow[],
+  activeArchiveIds: ReadonlySet<string>,
+  options?: { recheckAllUnavailable?: boolean; nowMs?: number },
+): string[] {
+  const nowMs = options?.nowMs ?? Date.now();
+  const recheckAllUnavailable = options?.recheckAllUnavailable ?? false;
+  const ids = new Set<string>();
+
+  for (const stream of streams) {
+    const vodId = stream.vod_id?.trim();
+    if (!vodId || activeArchiveIds.has(vodId)) continue;
+
+    if (stream.vod_available) {
+      if (stream.ended_at != null) {
+        ids.add(vodId);
+      }
+      continue;
+    }
+
+    if (recheckAllUnavailable) {
+      ids.add(vodId);
+      continue;
+    }
+
+    const startMs = getStreamUtcStartMs(stream.started_at);
+    if (startMs != null && nowMs - startMs <= VOD_RETENTION_MS) {
+      ids.add(vodId);
+    }
+  }
+
+  return Array.from(ids);
+}
+
+/**
+ * Computes deterministic database updates for VOD availability (`false`/`true`)
+ * and missing `vod_id` backfills from verified Helix responses.
+ */
+export function planVodAvailabilitySync(
+  streams: StreamVodSyncRow[],
+  activeArchiveVideos: Array<{ id: string; stream_id: string | null }>,
+  confirmedExistingVodIds: ReadonlySet<string>,
+): {
+  toMarkUnavailable: number[];
+  toMarkAvailable: number[];
+  toBackfill: Array<{ id: number; vodId: string }>;
+} {
+  const vodByStreamId = new Map<string, string>();
+  for (const video of activeArchiveVideos) {
+    if (video.stream_id && video.id) {
+      vodByStreamId.set(video.stream_id, video.id);
+    }
+  }
+
+  const toMarkUnavailable: number[] = [];
+  const toMarkAvailable: number[] = [];
+  const toBackfill: Array<{ id: number; vodId: string }> = [];
+
+  for (const stream of streams) {
+    const vodId = stream.vod_id?.trim();
+
+    if (vodId) {
+      const exists = confirmedExistingVodIds.has(vodId);
+      if (stream.vod_available && stream.ended_at != null && !exists) {
+        toMarkUnavailable.push(stream.id);
+      } else if (!stream.vod_available && exists) {
+        toMarkAvailable.push(stream.id);
+      }
+      continue;
+    }
+
+    if (stream.twitch_id) {
+      const matchedVodId = vodByStreamId.get(stream.twitch_id);
+      if (matchedVodId) {
+        toBackfill.push({ id: stream.id, vodId: matchedVodId });
+      }
+    }
+  }
+
+  return { toMarkUnavailable, toMarkAvailable, toBackfill };
 }
 
 /**
@@ -139,7 +279,7 @@ export async function resolveAndPersistStreamVod(
 
     const { error } = await supabaseAdmin
       .from("streams")
-      .update({ vod_id: vodId })
+      .update({ vod_id: vodId, vod_available: true })
       .eq("id", streamId)
       .is("vod_id", null);
 
@@ -270,7 +410,7 @@ export async function backfillMissingStreamVods(
           Promise.all([
             supabaseAdmin
               .from("streams")
-              .update({ vod_id: vodId })
+              .update({ vod_id: vodId, vod_available: true })
               .eq("id", id)
               .is("vod_id", null),
             deleteRuntimeCacheValue(vodRetryCacheKey(twitchId)),

@@ -22,6 +22,7 @@
     "clips:inspect": "node scripts/inspect-clips.ts",
     "clips:sync": "node scripts/sync-clips.ts --incremental",
     "clips:backfill": "node scripts/sync-clips.ts --backfill",
+    "vods:sync": "node scripts/sync-vods.ts",
     "format": "prettier --write \"**/*.{js,ts,jsx,tsx,cjs,cts,mjs,mts,json,vue,astro,md,css,yaml,yml}\"",
     "prepare": "husky"
   },

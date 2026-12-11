@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   calculateActivitySegments,
   calculateMonthlyGameRankings,
+  mapRawStream,
 } from "../src/lib/streams.ts";
 import { isIgnoredTwitchCategory } from "../src/lib/twitch/constants.ts";
 import { toMadridDateTimeString } from "../src/lib/time.ts";
@@ -38,6 +39,7 @@ function makeStream(
     ended_at: "2026-09-15 20:00:00",
     twitch_id: "tw-1",
     vod_id: "999001",
+    vod_available: true,
     twitch_url: "https://www.twitch.tv/videos/999001",
     start_time_text: "17:00",
     end_time_text: "20:00",
@@ -56,6 +58,7 @@ describe("calculateActivitySegments", () => {
       "2026-09-15 19:30:00",
       [],
       "123456",
+      { nowMs: Date.UTC(2026, 8, 20, 12, 0, 0) },
     );
 
     assert.equal(segments.length, 1);
@@ -126,6 +129,7 @@ describe("calculateActivitySegments", () => {
       "2026-09-15 21:00:00",
       activities,
       "555777",
+      { nowMs: Date.UTC(2026, 8, 20, 12, 0, 0) },
     );
 
     assert.equal(segments.length, 2);
@@ -212,6 +216,94 @@ describe("calculateActivitySegments", () => {
       segments[1].duration_seconds >= 290 &&
         segments[1].duration_seconds <= 310,
     );
+  });
+
+  it("hides segment twitch_url when vodAvailable is false or finished stream exceeds 60 days", () => {
+    const hiddenByFlag = calculateActivitySegments(
+      "2026-09-15 17:00:00",
+      "2026-09-15 19:00:00",
+      [makeActivity()],
+      "555777",
+      { vodAvailable: false, nowMs: Date.UTC(2026, 8, 20, 12, 0, 0) },
+    );
+    assert.equal(hiddenByFlag[0].twitch_url, null);
+
+    const hiddenByAge = calculateActivitySegments(
+      "2026-10-02 16:54:02",
+      "2026-10-02 21:00:00",
+      [makeActivity({ event_timestamp: "2026-10-02 16:54:02" })],
+      "2889821215",
+      { vodAvailable: true, nowMs: Date.UTC(2026, 11, 11, 12, 0, 0) },
+    );
+    assert.equal(hiddenByAge[0].twitch_url, null);
+  });
+});
+
+describe("mapRawStream", () => {
+  it("hides twitch_url on stream and segments when vod_available is false while preserving vod_id", () => {
+    const nowMs = Date.UTC(2026, 11, 11, 12, 0, 0);
+    const stream = mapRawStream(
+      {
+        id: 50,
+        started_at: "2026-12-08 17:00:00",
+        ended_at: "2026-12-08 20:00:00",
+        twitch_id: "tw-50",
+        vod_id: "2950000001",
+        vod_available: false,
+        activities: [
+          makeActivity({ event_timestamp: "2026-12-08 17:00:00" }),
+          makeActivity({ id: 2, event_timestamp: "2026-12-08 18:30:00" }),
+        ],
+      },
+      nowMs,
+    );
+
+    assert.equal(stream.vod_id, "2950000001");
+    assert.equal(stream.vod_available, false);
+    assert.equal(stream.twitch_url, null);
+    assert.equal(stream.segments[0].twitch_url, null);
+    assert.equal(stream.segments[1].twitch_url, null);
+  });
+
+  it("hides twitch_url on stream and segments when finished stream is older than 60 days even if vod_available is true", () => {
+    const nowMs = Date.UTC(2026, 11, 11, 12, 0, 0);
+    const stream = mapRawStream(
+      {
+        id: 21,
+        started_at: "2026-10-02 16:54:02",
+        ended_at: "2026-10-02 20:30:00",
+        twitch_id: "tw-21",
+        vod_id: "2889821215",
+        vod_available: true,
+        activities: [makeActivity({ event_timestamp: "2026-10-02 16:54:02" })],
+      },
+      nowMs,
+    );
+
+    assert.equal(stream.vod_id, "2889821215");
+    assert.equal(stream.twitch_url, null);
+    assert.equal(stream.segments[0].twitch_url, null);
+  });
+
+  it("keeps live channel fallback URL when a live stream has vod_available false", () => {
+    const nowMs = Date.UTC(2026, 11, 11, 12, 0, 0);
+    const startedAt = toMadridDateTimeString(nowMs - 15 * 60 * 1000);
+    const stream = mapRawStream(
+      {
+        id: 99,
+        started_at: startedAt,
+        ended_at: null,
+        twitch_id: "tw-99",
+        vod_id: "2999999999",
+        vod_available: false,
+        activities: [makeActivity({ event_timestamp: startedAt })],
+      },
+      nowMs,
+    );
+
+    assert.equal(stream.is_live, true);
+    assert.equal(stream.twitch_url, "https://www.twitch.tv/knekro");
+    assert.equal(stream.segments[0].twitch_url, "https://www.twitch.tv/knekro");
   });
 });
 

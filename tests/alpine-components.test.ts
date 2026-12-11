@@ -19,6 +19,7 @@ function makeStream(id: number, startTimeText: string): StreamWithActivities {
     ended_at: "2026-12-05 22:00:00",
     twitch_id: `tw-${id}`,
     vod_id: `vod-${id}`,
+    vod_available: true,
     twitch_url: `https://twitch.tv/videos/${id}`,
     start_time_text: startTimeText,
     end_time_text: "22:00",

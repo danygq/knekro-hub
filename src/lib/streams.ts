@@ -21,6 +21,7 @@ import { CACHE_TAGS, withRuntimeCache } from "./server-cache.ts";
 import {
   buildTwitchSegmentUrl,
   buildTwitchStreamUrl,
+  resolveWatchableVodId,
   scheduleMissingStreamVodsBackfill,
 } from "./twitch/vods.ts";
 
@@ -33,8 +34,17 @@ export function calculateActivitySegments(
   endedAt: string | null,
   rawActivities: RawStreamActivity[],
   vodId?: string | null,
+  options?: { vodAvailable?: boolean; nowMs?: number },
 ): StreamActivitySegment[] {
   const streamStartEpoch = getStreamMadridEpoch(startedAt);
+  const effectiveVodId = resolveWatchableVodId({
+    vodId,
+    vodAvailable: options?.vodAvailable,
+    startedAt,
+    endedAt,
+    isLive: endedAt == null,
+    nowMs: options?.nowMs,
+  });
 
   if (!rawActivities || rawActivities.length === 0) {
     const isLive = endedAt == null;
@@ -63,7 +73,7 @@ export function calculateActivitySegments(
         duration_text: formatStreamDuration(startedAt, endedAt),
         duration_seconds: durationSeconds,
         offset_seconds: 0,
-        twitch_url: buildTwitchSegmentUrl(vodId, isLive, 0),
+        twitch_url: buildTwitchSegmentUrl(effectiveVodId, isLive, 0),
         is_current: isLive,
         game_id: null,
         game_name: null,
@@ -126,7 +136,11 @@ export function calculateActivitySegments(
       duration_text: durationText,
       duration_seconds: durationSeconds,
       offset_seconds: offsetSeconds,
-      twitch_url: buildTwitchSegmentUrl(vodId, isCurrent, offsetSeconds),
+      twitch_url: buildTwitchSegmentUrl(
+        effectiveVodId,
+        isCurrent,
+        offsetSeconds,
+      ),
       is_current: isCurrent,
       game_id: current.game_id != null ? Number(current.game_id) : null,
       game_name: current.game_name ?? null,
@@ -147,7 +161,7 @@ export function calculateActivitySegments(
  * Maps a raw database row from get_streams_by_date_range_v2 or get_stream_by_id_v2
  * into a typed StreamWithActivities domain model.
  */
-export function mapRawStream(raw: any): StreamWithActivities {
+export function mapRawStream(raw: any, nowMs?: number): StreamWithActivities {
   const rawActivities = raw.activities;
   const activities: RawStreamActivity[] = Array.isArray(rawActivities)
     ? rawActivities
@@ -158,6 +172,7 @@ export function mapRawStream(raw: any): StreamWithActivities {
   const startedAt = String(raw.started_at);
   const endedAt = raw.ended_at ? String(raw.ended_at) : null;
   const vodId: string | null = raw.vod_id ? String(raw.vod_id) : null;
+  const vodAvailable = raw.vod_available !== false;
 
   const startDatePrefix = startedAt.slice(0, 10);
   const endDatePrefix = endedAt ? endedAt.slice(0, 10) : null;
@@ -165,11 +180,20 @@ export function mapRawStream(raw: any): StreamWithActivities {
     endDatePrefix != null && startDatePrefix !== endDatePrefix;
 
   const isLive = endedAt == null;
+  const effectiveVodId = resolveWatchableVodId({
+    vodId,
+    vodAvailable,
+    startedAt,
+    endedAt,
+    isLive,
+    nowMs,
+  });
   const segments = calculateActivitySegments(
     startedAt,
     endedAt,
     activities,
     vodId,
+    { vodAvailable, nowMs },
   );
 
   return {
@@ -178,7 +202,8 @@ export function mapRawStream(raw: any): StreamWithActivities {
     ended_at: endedAt,
     twitch_id: raw.twitch_id ?? null,
     vod_id: vodId,
-    twitch_url: buildTwitchStreamUrl(vodId, isLive),
+    vod_available: vodAvailable,
+    twitch_url: buildTwitchStreamUrl(effectiveVodId, isLive),
     start_time_text: formatStreamStartTime(startedAt),
     end_time_text: endedAt ? formatStreamStartTime(endedAt) : "En directo",
     spans_next_day: spansNextDay,
