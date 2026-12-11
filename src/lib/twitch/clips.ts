@@ -100,6 +100,7 @@ export interface ExistingClipPreservation {
   video_id: string | null;
   vod_offset: number | null;
   stream_id: number | null;
+  category_name?: string | null;
 }
 
 export interface ClipUpsertRow {
@@ -119,6 +120,7 @@ export interface ClipUpsertRow {
   clip_month: number;
   twitch_game_id: string | null;
   game_id: number | null;
+  category_name: string | null;
   video_id: string | null;
   vod_offset: number | null;
   stream_id: number | null;
@@ -137,6 +139,7 @@ export function buildClipUpsertPayload(
   clip: HelixClipItem,
   context: {
     gameId: number | null;
+    categoryName?: string | null;
     streamId: number | null;
     existing?: ExistingClipPreservation | null;
     syncedAtIso: string;
@@ -154,6 +157,10 @@ export function buildClipUpsertPayload(
     ? (incomingVodOffset ?? context.existing?.vod_offset ?? null)
     : (context.existing?.vod_offset ?? null);
   const streamId = context.streamId ?? context.existing?.stream_id ?? null;
+  const categoryName =
+    context.gameId != null
+      ? null
+      : context.categoryName?.trim() || context.existing?.category_name || null;
 
   return {
     twitch_clip_id: clip.id,
@@ -172,6 +179,7 @@ export function buildClipUpsertPayload(
     clip_month: month,
     twitch_game_id: clip.game_id?.trim() ? clip.game_id.trim() : null,
     game_id: context.gameId,
+    category_name: categoryName,
     video_id: videoId,
     vod_offset: vodOffset,
     stream_id: streamId,

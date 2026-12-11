@@ -12,6 +12,7 @@ import {
   Gamepad2,
   Layers,
   Play,
+  Tag,
   Trophy,
   Tv,
   User,
@@ -45,6 +46,7 @@ const modalPayload = JSON.stringify({
   dateLabel,
   gameId: clip.game_id,
   gameName: clip.game_name,
+  categoryName: clip.category_name,
   streamId: clip.stream_id,
 });
 ---
@@ -156,6 +158,14 @@ const modalPayload = JSON.stringify({
             <Gamepad2 class="size-3.5 shrink-0" />
             <span class="truncate">{clip.game_name}</span>
           </a>
+        ) : clip.category_name ? (
+          <span
+            title={clip.category_name}
+            class="inline-flex items-center gap-1.5 max-w-44 truncate text-(--knk-text-muted)"
+          >
+            <Tag class="size-3.5 shrink-0 text-(--knk-text-faint)" />
+            <span class="truncate">{clip.category_name}</span>
+          </span>
         ) : (
           <span class="text-(--knk-text-faint)">Directo / Varios</span>
         )}

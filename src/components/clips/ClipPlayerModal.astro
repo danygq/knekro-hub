@@ -9,6 +9,7 @@ import {
   Gamepad2,
   Maximize2,
   Minimize2,
+  Tag,
   Tv,
   User,
   X,
@@ -261,6 +262,13 @@ const {
                 <Gamepad2 class="size-3.5" />
                 <span x-text="$store.clipPlayer.clip.gameName"></span>
               </a>
+            </template>
+
+            <template x-if="!$store.clipPlayer.clip.gameId && $store.clipPlayer.clip.categoryName">
+              <span class="inline-flex items-center gap-1.5 text-(--knk-text-muted)">
+                <Tag class="size-3.5 text-(--knk-text-faint)" />
+                <span x-text="$store.clipPlayer.clip.categoryName"></span>
+              </span>
             </template>
 
             <template x-if="$store.clipPlayer.clip.streamId">

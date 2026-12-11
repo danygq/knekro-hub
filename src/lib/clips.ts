@@ -72,11 +72,26 @@ export function formatClipDate(isoTimestamp: string): string {
   return clipDateFormatter.format(date);
 }
 
+export function parseCategoryIdList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const part of raw.split(",")) {
+    const trimmed = part.trim();
+    if (/^\d+$/.test(trimmed) && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      ids.push(trimmed);
+    }
+  }
+  return ids;
+}
+
 export interface FetchClipsOptions {
   query?: string;
   year?: number | null;
   month?: number | null;
   gameIds?: number[];
+  categoryIds?: string[];
   creator?: string;
   featuredOnly?: boolean;
   rankingOnly?: boolean;
@@ -96,6 +111,7 @@ export async function fetchClips(
     year = null,
     month = null,
     gameIds = [],
+    categoryIds = [],
     creator = "",
     featuredOnly = false,
     rankingOnly = false,
@@ -114,6 +130,7 @@ export async function fetchClips(
     p_year: year ?? null,
     p_month: month ?? null,
     p_game_ids: gameIds,
+    p_category_ids: categoryIds,
     p_creator: creator.trim(),
     p_featured_only: featuredOnly,
     p_ranking_only: rankingOnly,
@@ -150,6 +167,7 @@ export async function fetchClips(
     game_id: row.game_id != null ? Number(row.game_id) : null,
     game_name: row.game_name ?? null,
     game_cover_url: row.game_cover_url ?? null,
+    category_name: row.category_name ?? null,
     video_id: row.video_id ?? null,
     vod_offset: row.vod_offset != null ? Number(row.vod_offset) : null,
     stream_id: row.stream_id != null ? Number(row.stream_id) : null,
@@ -203,11 +221,12 @@ export async function loadClipFilterOptions(
           years: Array.isArray(raw.years) ? raw.years : [],
           months: Array.isArray(raw.months) ? raw.months : [],
           games: Array.isArray(raw.games) ? raw.games : [],
+          categories: Array.isArray(raw.categories) ? raw.categories : [],
         };
       },
     );
   } catch (error) {
     console.error("Error loading clip filter options:", error);
-    return { years: [], months: [], games: [] };
+    return { years: [], months: [], games: [], categories: [] };
   }
 }

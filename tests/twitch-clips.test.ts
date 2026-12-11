@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   CLIP_COOLDOWN_HOURS,
+  buildClipUpsertPayload,
   computeClipEligibility,
   computeVodDuplicateAssignments,
   type ClipClusterInput,
   type ClipEligibilityInput,
 } from "../src/lib/twitch/clips.ts";
+import { parseCategoryIdList } from "../src/lib/clips.ts";
+import type { HelixClipItem } from "../src/lib/twitch/helix.ts";
 import { verifyTwitchSignature } from "../src/lib/twitch/verify-signature.ts";
 
 function makeClusterClip(
@@ -419,5 +422,73 @@ describe("verifyTwitchSignature", () => {
       }),
       false,
     );
+  });
+});
+
+describe("buildClipUpsertPayload category_name handling", () => {
+  const baseClip: HelixClipItem = {
+    id: "Clip123",
+    url: "https://clips.twitch.tv/Clip123",
+    embed_url: "https://clips.twitch.tv/embed?clip=Clip123",
+    broadcaster_id: "152633332",
+    broadcaster_name: "knekro",
+    creator_id: "99",
+    creator_name: "viewer",
+    video_id: "vod-100",
+    game_id: "1879354110",
+    language: "es",
+    title: "Clip de gala",
+    view_count: 50,
+    created_at: "2026-12-11T01:00:00Z",
+    thumbnail_url: "https://example.com/thumb.jpg",
+    duration: 25,
+    vod_offset: 120,
+    is_featured: false,
+  };
+
+  it("stores category_name when gameId is null and clears it when gameId is linked", () => {
+    const unlinked = buildClipUpsertPayload(baseClip, {
+      gameId: null,
+      categoryName: "The Game Awards",
+      streamId: 10,
+      syncedAtIso: "2026-12-11T12:00:00Z",
+    });
+    assert.equal(unlinked.category_name, "The Game Awards");
+    assert.equal(unlinked.game_id, null);
+
+    const linked = buildClipUpsertPayload(baseClip, {
+      gameId: 42,
+      categoryName: "Ignored when linked",
+      streamId: 10,
+      syncedAtIso: "2026-12-11T12:00:00Z",
+    });
+    assert.equal(linked.category_name, null);
+    assert.equal(linked.game_id, 42);
+  });
+
+  it("preserves existing category_name when incoming categoryName is omitted", () => {
+    const preserved = buildClipUpsertPayload(baseClip, {
+      gameId: null,
+      streamId: null,
+      existing: {
+        video_id: "vod-100",
+        vod_offset: 120,
+        stream_id: 10,
+        category_name: "Just Chatting",
+      },
+      syncedAtIso: "2026-12-11T12:00:00Z",
+    });
+    assert.equal(preserved.category_name, "Just Chatting");
+  });
+});
+
+describe("parseCategoryIdList", () => {
+  it("parses numeric Twitch category IDs and deduplicates invalid entries", () => {
+    assert.deepEqual(
+      parseCategoryIdList(" 509658, 1879354110, foo, 509658, -1, 2091334386 "),
+      ["509658", "1879354110", "2091334386"],
+    );
+    assert.deepEqual(parseCategoryIdList(null), []);
+    assert.deepEqual(parseCategoryIdList(""), []);
   });
 });

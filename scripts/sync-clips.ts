@@ -41,6 +41,7 @@ interface ExistingClipMeta {
   video_id: string | null;
   vod_offset: number | null;
   stream_id: number | null;
+  category_name: string | null;
   curated_state: string;
   missing_sync_count: number;
   is_deleted: boolean;
@@ -188,7 +189,7 @@ async function fetchAllExistingClipsMeta(
     const { data, error } = await supabase
       .from("clips")
       .select(
-        "id, twitch_clip_id, video_id, vod_offset, stream_id, curated_state, missing_sync_count, is_deleted, last_synced_at",
+        "id, twitch_clip_id, video_id, vod_offset, stream_id, category_name, curated_state, missing_sync_count, is_deleted, last_synced_at",
       )
       .order("id", { ascending: true })
       .range(offset, offset + 999);
@@ -287,8 +288,14 @@ async function main() {
     process.exit(1);
   }
 
-  const { getHelixClips, getHelixClipsByIds, getTwitchAppAccessToken } =
-    await import("../src/lib/twitch/helix.ts");
+  const {
+    getHelixClips,
+    getHelixClipsByIds,
+    getHelixGamesByIds,
+    getTwitchAppAccessToken,
+  } = await import("../src/lib/twitch/helix.ts");
+  const { loadTwitchCategoryNamesMap } =
+    await import("../src/lib/twitch/categories.ts");
   const {
     CLIP_DELETION_MISS_THRESHOLD,
     buildClipUpsertPayload,
@@ -346,11 +353,13 @@ async function main() {
   const token = await getTwitchAppAccessToken();
 
   // 1. Load DB lookup maps
-  const [dbGames, dbStreams, existingClips] = await Promise.all([
-    fetchAllGames(supabase),
-    fetchAllStreams(supabase),
-    fetchAllExistingClipsMeta(supabase),
-  ]);
+  const [dbGames, dbStreams, existingClips, twitchCategoryNames] =
+    await Promise.all([
+      fetchAllGames(supabase),
+      fetchAllStreams(supabase),
+      fetchAllExistingClipsMeta(supabase),
+      loadTwitchCategoryNamesMap(supabase),
+    ]);
 
   const gameIdByTwitchId = new Map<string, number>();
   for (const g of dbGames) {
@@ -393,6 +402,55 @@ async function main() {
     const trimmed = twitchGameId?.trim();
     if (!trimmed) return null;
     return gameIdByTwitchId.get(trimmed) ?? null;
+  };
+
+  const resolvedCategoryNames = new Map<string, string>(twitchCategoryNames);
+
+  const ensureCategoryNamesResolved = async (clips: HelixClipItem[]) => {
+    const missingIds = new Set<string>();
+    for (const clip of clips) {
+      const catId = clip.game_id?.trim();
+      if (!catId || catId === "0") continue;
+      if (resolveGameId(catId) !== null) continue;
+      if (resolvedCategoryNames.has(catId)) continue;
+      const existing = existingByTwitchId.get(clip.id);
+      if (existing?.category_name) {
+        resolvedCategoryNames.set(catId, existing.category_name);
+        continue;
+      }
+      missingIds.add(catId);
+    }
+
+    if (missingIds.size === 0) return;
+
+    try {
+      const helixGames = await getHelixGamesByIds(Array.from(missingIds), {
+        delayMs,
+        token,
+      });
+      for (const g of helixGames) {
+        if (g.id && g.name) {
+          resolvedCategoryNames.set(g.id.trim(), g.name.trim());
+        }
+      }
+    } catch (err) {
+      console.warn(
+        "[Twitch Clips] Failed resolving unlinked category names from Helix:",
+        err instanceof Error ? err.message : err,
+      );
+    }
+  };
+
+  const resolveCategoryName = (
+    twitchGameId: string,
+    existing?: ExistingClipMeta | null,
+  ): string | null => {
+    const trimmed = twitchGameId?.trim();
+    if (!trimmed || trimmed === "0") return null;
+    if (resolveGameId(trimmed) !== null) return null;
+    return (
+      resolvedCategoryNames.get(trimmed) ?? existing?.category_name ?? null
+    );
   };
 
   const resolveStreamId = (clip: HelixClipItem): number | null => {
@@ -452,14 +510,18 @@ async function main() {
   }
 
   const discoveryUpsertClips = Array.from(toUpsertMap.values());
-  const discoveryPayloads = discoveryUpsertClips.map((clip) =>
-    buildClipUpsertPayload(clip, {
+  await ensureCategoryNamesResolved(discoveryUpsertClips);
+
+  const discoveryPayloads = discoveryUpsertClips.map((clip) => {
+    const existing = existingByTwitchId.get(clip.id) ?? null;
+    return buildClipUpsertPayload(clip, {
       gameId: resolveGameId(clip.game_id),
+      categoryName: resolveCategoryName(clip.game_id, existing),
       streamId: resolveStreamId(clip),
-      existing: existingByTwitchId.get(clip.id) ?? null,
+      existing,
       syncedAtIso,
-    }),
-  );
+    });
+  });
 
   let upsertedDiscoveryCount = 0;
   if (!isDryRun && discoveryPayloads.length > 0) {
@@ -508,12 +570,15 @@ async function main() {
       const refreshPayloads = [];
       const missingRows: ExistingClipMeta[] = [];
 
+      await ensureCategoryNamesResolved(helixReturned);
+
       for (const existingRow of candidates) {
         const fresh = returnedById.get(existingRow.twitch_clip_id);
         if (fresh) {
           refreshPayloads.push(
             buildClipUpsertPayload(fresh, {
               gameId: resolveGameId(fresh.game_id),
+              categoryName: resolveCategoryName(fresh.game_id, existingRow),
               streamId: resolveStreamId(fresh),
               existing: existingRow,
               syncedAtIso,

@@ -13,6 +13,7 @@ export interface ClipModalPayload {
   dateLabel: string;
   gameId: number | null;
   gameName: string | null;
+  categoryName?: string | null;
   streamId: number | null;
 }
 

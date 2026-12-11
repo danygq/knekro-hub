@@ -15,17 +15,28 @@ import { CURRENT_RANKING_YEAR } from "./ranking/categories-config.ts";
 import { loadRankingCategoryBySlug } from "./ranking.ts";
 import { getStreamMadridEpoch, toMadridDateTimeString } from "./time.ts";
 import { buildClipUpsertPayload } from "./twitch/clips.ts";
+import { loadTwitchCategoryNamesMap } from "./twitch/categories.ts";
 import { DEFAULT_TWITCH_BROADCASTER_ID } from "./twitch/constants.ts";
-import { getHelixClipsByIds } from "./twitch/helix.ts";
+import { getHelixClipsByIds, getHelixGamesByIds } from "./twitch/helix.ts";
 
 export interface LocalClipPodiumPlacement {
   rank: 1 | 2 | 3;
   clipId: number;
 }
 
-function mapClipSummaryRow(raw: any): RankingClipSummary | null {
+function mapClipSummaryRow(
+  raw: any,
+  categoryNamesMap?: Map<string, string>,
+): RankingClipSummary | null {
   if (!raw) return null;
   const rawGame = Array.isArray(raw.game) ? raw.game[0] : raw.game;
+  const twitchGameId = raw.twitch_game_id ? String(raw.twitch_game_id) : null;
+  const resolvedCategoryName =
+    raw.game_id != null
+      ? null
+      : ((twitchGameId ? categoryNamesMap?.get(twitchGameId) : null) ??
+        (raw.category_name ? String(raw.category_name) : null));
+
   return {
     id: Number(raw.id),
     twitch_clip_id: String(raw.twitch_clip_id),
@@ -39,6 +50,7 @@ function mapClipSummaryRow(raw: any): RankingClipSummary | null {
     clip_created_at: String(raw.clip_created_at),
     game_id: raw.game_id != null ? Number(raw.game_id) : null,
     game_name: rawGame?.name ? String(rawGame.name) : null,
+    category_name: resolvedCategoryName,
     stream_id: raw.stream_id != null ? Number(raw.stream_id) : null,
     curated_state: (raw.curated_state ?? "auto") as ClipCuratedState,
     is_deleted: Boolean(raw.is_deleted),
@@ -57,7 +69,7 @@ export async function loadPodiumClips(
   let query = client
     .from("ranking_clip_items")
     .select(
-      "id, user_id, year, category_id, clip_id, rank, clip:clips!clip_id(id, twitch_clip_id, url, embed_url, thumbnail_url, title, creator_name, duration, view_count, clip_created_at, game_id, stream_id, curated_state, is_deleted, game:games!game_id(name))",
+      "id, user_id, year, category_id, clip_id, rank, clip:clips!clip_id(id, twitch_clip_id, url, embed_url, thumbnail_url, title, creator_name, duration, view_count, clip_created_at, twitch_game_id, game_id, category_name, stream_id, curated_state, is_deleted, game:games!game_id(name))",
     )
     .eq("category_id", categoryId)
     .eq("year", year)
@@ -67,7 +79,10 @@ export async function loadPodiumClips(
     query = query.eq("user_id", userId);
   }
 
-  const { data, error } = await query.order("rank", { ascending: true });
+  const [{ data, error }, categoryNamesMap] = await Promise.all([
+    query.order("rank", { ascending: true }),
+    loadTwitchCategoryNamesMap(client),
+  ]);
 
   if (error) {
     console.error(
@@ -86,7 +101,7 @@ export async function loadPodiumClips(
       category_id: Number(row.category_id),
       clip_id: Number(row.clip_id),
       rank: Number(row.rank),
-      clip: mapClipSummaryRow(rawClip),
+      clip: mapClipSummaryRow(rawClip, categoryNamesMap),
     };
   });
 }
@@ -105,12 +120,15 @@ export async function loadPodiumClipsByIds(
 
   const uniqueClipIds = Array.from(new Set(items.map((item) => item.clipId)));
 
-  const { data, error } = await client
-    .from("clips")
-    .select(
-      "id, twitch_clip_id, url, embed_url, thumbnail_url, title, creator_name, duration, view_count, clip_created_at, game_id, stream_id, curated_state, is_deleted, game:games!game_id(name)",
-    )
-    .in("id", uniqueClipIds);
+  const [{ data, error }, categoryNamesMap] = await Promise.all([
+    client
+      .from("clips")
+      .select(
+        "id, twitch_clip_id, url, embed_url, thumbnail_url, title, creator_name, duration, view_count, clip_created_at, twitch_game_id, game_id, category_name, stream_id, curated_state, is_deleted, game:games!game_id(name)",
+      )
+      .in("id", uniqueClipIds),
+    loadTwitchCategoryNamesMap(client),
+  ]);
 
   if (error) {
     console.error("Error fetching clips for podium preview:", error);
@@ -119,7 +137,7 @@ export async function loadPodiumClipsByIds(
 
   const clipsById = new Map<number, RankingClipSummary>();
   for (const row of (data ?? []) as any[]) {
-    const mapped = mapClipSummaryRow(row);
+    const mapped = mapClipSummaryRow(row, categoryNamesMap);
     if (mapped) {
       clipsById.set(mapped.id, mapped);
     }
@@ -380,27 +398,35 @@ export async function importAndApproveTwitchClip(
     };
   }
 
-  const [{ data: existingClip }, gameRes, streamVodRes] = await Promise.all([
-    supabaseAdmin
-      .from("clips")
-      .select("id, video_id, vod_offset, stream_id")
-      .eq("twitch_clip_id", clip.id)
-      .maybeSingle(),
-    clip.game_id
-      ? supabaseAdmin
-          .from("games")
-          .select("id")
-          .eq("twitch_game_id", clip.game_id)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
-    clip.video_id
-      ? supabaseAdmin
-          .from("streams")
-          .select("id")
-          .eq("vod_id", clip.video_id)
-          .maybeSingle()
-      : Promise.resolve({ data: null }),
-  ]);
+  const [{ data: existingClip }, gameRes, streamVodRes, categoryRes] =
+    await Promise.all([
+      supabaseAdmin
+        .from("clips")
+        .select("id, video_id, vod_offset, stream_id, category_name")
+        .eq("twitch_clip_id", clip.id)
+        .maybeSingle(),
+      clip.game_id
+        ? supabaseAdmin
+            .from("games")
+            .select("id")
+            .eq("twitch_game_id", clip.game_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      clip.video_id
+        ? supabaseAdmin
+            .from("streams")
+            .select("id")
+            .eq("vod_id", clip.video_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+      clip.game_id
+        ? supabaseAdmin
+            .from("twitch_categories")
+            .select("name")
+            .eq("twitch_category_id", clip.game_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
 
   let resolvedStreamId: number | null = streamVodRes.data?.id ?? null;
 
@@ -434,8 +460,26 @@ export async function importAndApproveTwitchClip(
     }
   }
 
+  let resolvedCategoryName: string | null = null;
+  if (!gameRes.data?.id && clip.game_id && clip.game_id !== "0") {
+    resolvedCategoryName =
+      categoryRes.data?.name ?? existingClip?.category_name ?? null;
+    if (!resolvedCategoryName) {
+      try {
+        const helixGames = await getHelixGamesByIds([clip.game_id]);
+        resolvedCategoryName = helixGames[0]?.name ?? null;
+      } catch (err) {
+        console.warn(
+          "[Clips Import] Failed resolving category name via Helix:",
+          err,
+        );
+      }
+    }
+  }
+
   const payload = buildClipUpsertPayload(clip, {
     gameId: gameRes.data?.id ?? null,
+    categoryName: resolvedCategoryName,
     streamId: resolvedStreamId,
     existing: existingClip ?? null,
     syncedAtIso: new Date().toISOString(),

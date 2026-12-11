@@ -1,4 +1,5 @@
 ---
+import ClipCategoriesFacet from "@/components/clips/ClipCategoriesFacet.astro";
 import ClipGamesFacet from "@/components/clips/ClipGamesFacet.astro";
 import ClipInfiniteScrollSentinel from "@/components/clips/ClipInfiniteScrollSentinel.astro";
 import ClipMonthsFacet from "@/components/clips/ClipMonthsFacet.astro";
@@ -7,6 +8,7 @@ import {
   fetchClips,
   isValidClipSortOption,
   loadClipFilterOptions,
+  parseCategoryIdList,
 } from "@/lib/clips";
 import { parseIdList } from "@/lib/games";
 import { CURRENT_RANKING_YEAR } from "@/lib/ranking/categories-config";
@@ -44,6 +46,9 @@ const month =
     : null;
 
 const gameIds = parseIdList(Astro.url.searchParams.get("games"));
+const categoryIds = parseCategoryIdList(
+  Astro.url.searchParams.get("categories"),
+);
 const rawSort = Astro.url.searchParams.get("sort");
 const sort = isValidClipSortOption(rawSort) ? rawSort : "views_desc";
 
@@ -67,6 +72,7 @@ const [{ clips, total }, filterOptions] = await Promise.all([
     year,
     month,
     gameIds,
+    categoryIds,
     rankingOnly,
     hideDuplicates,
     includeHidden: modAll,
@@ -110,6 +116,11 @@ const nextOffset = offset + limit;
         <ClipMonthsFacet
           months={filterOptions.months}
           activeMonth={month}
+          oob={true}
+        />
+        <ClipCategoriesFacet
+          categories={filterOptions.categories}
+          activeCategoryIds={categoryIds}
           oob={true}
         />
         <ClipGamesFacet

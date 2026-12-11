@@ -1,0 +1,53 @@
+---
+import type { ClipFilterCategoryOption } from "@/types";
+
+interface Props {
+  categories: ClipFilterCategoryOption[];
+  activeCategoryIds?: string[];
+  storeName?: string;
+  oob?: boolean;
+}
+
+const {
+  categories,
+  activeCategoryIds = [],
+  storeName = "clipsFilters",
+  oob = false,
+} = Astro.props;
+
+const storeExpr = `$store.${storeName}`;
+---
+
+<ul
+  id="clips-categories-facet"
+  hx-swap-oob={oob ? "outerHTML" : undefined}
+  class="knk-tags-scroll-list divide-y divide-(--knk-line) max-h-60 overflow-y-auto pr-1"
+>
+  {categories.length === 0 ? (
+    <li class="py-4 text-center text-xs text-(--knk-text-faint)">
+      No hay categorías en este periodo
+    </li>
+  ) : (
+    categories.map((cat) => (
+      <li class="py-1">
+        <button
+          type="button"
+          @click={`${storeExpr}?.toggleCategory?.(${JSON.stringify(cat.id)})`}
+          aria-pressed={activeCategoryIds.includes(cat.id) ? "true" : "false"}
+          :aria-pressed={`${storeExpr}?.isCategoryActive?.(${JSON.stringify(cat.id)}) ? 'true' : 'false'`}
+          title={cat.name}
+          class:list={[
+            "knk-clip-game knk-notch-sm w-full flex items-center justify-between gap-2 px-2 py-1.5 text-left text-xs text-(--knk-text-muted) hover:bg-(--knk-surface-2) hover:text-(--knk-text) transition-colors cursor-pointer",
+            activeCategoryIds.includes(cat.id) && "active",
+          ]}
+          :class={`{ 'active': ${storeExpr}?.isCategoryActive?.(${JSON.stringify(cat.id)}) }`}
+        >
+          <span class="truncate">{cat.name}</span>
+          <span class="shrink-0 text-[11px] opacity-75 tabular-nums">
+            {cat.clip_count}
+          </span>
+        </button>
+      </li>
+    ))
+  )}
+</ul>

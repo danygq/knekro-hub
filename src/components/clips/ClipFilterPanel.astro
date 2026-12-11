@@ -8,6 +8,7 @@ import {
   Search,
   X,
 } from "@lucide/astro";
+import ClipCategoriesFacet from "./ClipCategoriesFacet.astro";
 import ClipGamesFacet from "./ClipGamesFacet.astro";
 import ClipMonthsFacet from "./ClipMonthsFacet.astro";
 
@@ -18,6 +19,7 @@ interface Props {
   initialYear?: number | null;
   initialMonth?: number | null;
   initialGameIds?: number[];
+  initialCategoryIds?: string[];
   initialRankingOnly?: boolean;
   initialHideDuplicates?: boolean;
   showSelectionToggles?: boolean;
@@ -31,6 +33,7 @@ const {
   initialYear = 2026,
   initialMonth = null,
   initialGameIds = [],
+  initialCategoryIds = [],
   initialRankingOnly = false,
   initialHideDuplicates = true,
   showSelectionToggles = true,
@@ -45,6 +48,7 @@ const totalYearsCount = filterOptions.years.reduce(
 const hasInitialActiveFilters =
   initialMonth !== null ||
   initialGameIds.length > 0 ||
+  initialCategoryIds.length > 0 ||
   initialRankingOnly ||
   !initialHideDuplicates;
 ---
@@ -80,6 +84,7 @@ const hasInitialActiveFilters =
     class="p-3 space-y-6"
     x-data="{
       dateExpanded: true,
+      categoriesExpanded: true,
       gamesExpanded: true,
       gameSearch: '',
       hasMatch(name) {
@@ -258,6 +263,33 @@ const hasInitialActiveFilters =
         </div>
       </div>
     </div>
+
+    <!-- Non-game Twitch Categories -->
+    {filterOptions.categories.length > 0 && (
+      <div>
+        <button
+          type="button"
+          @click="categoriesExpanded = !categoriesExpanded"
+          aria-expanded="true"
+          :aria-expanded="categoriesExpanded ? 'true' : 'false'"
+          class="flex items-center justify-between w-full text-xs font-medium uppercase tracking-wide text-(--knk-text-faint) hover:text-(--knk-text) transition-colors cursor-pointer mb-3"
+        >
+          <span>Categorías</span>
+          <ChevronDown
+            class="size-4 text-(--knk-text-muted) transition-transform duration-200"
+            :class="{ '-rotate-180': categoriesExpanded }"
+          />
+        </button>
+
+        <div x-show="categoriesExpanded">
+          <ClipCategoriesFacet
+            categories={filterOptions.categories}
+            activeCategoryIds={initialCategoryIds}
+            storeName={storeName}
+          />
+        </div>
+      </div>
+    )}
 
     <!-- Games -->
     {filterOptions.games.length > 0 && (

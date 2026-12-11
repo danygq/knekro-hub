@@ -34,6 +34,7 @@ export interface RankingClipSummary {
   clip_created_at: string;
   game_id: number | null;
   game_name: string | null;
+  category_name: string | null;
   stream_id: number | null;
   curated_state?: ClipCuratedState;
   is_deleted: boolean;

@@ -32,6 +32,7 @@ export interface ClipItem {
   game_id: number | null;
   game_name: string | null;
   game_cover_url: string | null;
+  category_name: string | null;
   video_id: string | null;
   vod_offset: number | null;
   stream_id: number | null;
@@ -58,8 +59,15 @@ export interface ClipFilterGameOption {
   clip_count: number;
 }
 
+export interface ClipFilterCategoryOption {
+  id: string;
+  name: string;
+  clip_count: number;
+}
+
 export interface ClipFilterOptions {
   years: ClipFilterYearOption[];
   months: ClipFilterMonthOption[];
   games: ClipFilterGameOption[];
+  categories: ClipFilterCategoryOption[];
 }

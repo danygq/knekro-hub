@@ -207,6 +207,62 @@ export async function getHelixGameByName(
   return games[0] ?? null;
 }
 
+/**
+ * Fetches Twitch games/categories by exact category IDs in batches of up to 100.
+ */
+export async function getHelixGamesByIds(
+  ids: string[],
+  options?: {
+    delayMs?: number;
+    token?: string;
+    clientId?: string;
+  },
+): Promise<HelixGameItem[]> {
+  const uniqueIds = Array.from(
+    new Set(ids.map((id) => id.trim()).filter((id) => id && id !== "0")),
+  );
+  if (uniqueIds.length === 0) {
+    return [];
+  }
+
+  const resolvedClientId = resolveTwitchClientId(options?.clientId);
+  const accessToken =
+    options?.token || (await getTwitchAppAccessToken(resolvedClientId));
+  const delayMs = Math.max(0, options?.delayMs ?? 100);
+
+  const results: HelixGameItem[] = [];
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const batch = uniqueIds.slice(i, i + 100);
+    const url = new URL("https://api.twitch.tv/helix/games");
+    for (const id of batch) {
+      url.searchParams.append("id", id);
+    }
+
+    const res = await fetchHelixWithRetry(url.toString(), {
+      "Client-Id": resolvedClientId,
+      Authorization: `Bearer ${accessToken}`,
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(
+        `Failed to fetch Helix games by IDs: ${res.status} ${text}`,
+      );
+    }
+
+    const json = (await res.json()) as HelixGamesResponse;
+    if (Array.isArray(json.data)) {
+      results.push(...json.data);
+    }
+
+    if (i + 100 < uniqueIds.length && delayMs > 0) {
+      await sleep(delayMs);
+    }
+  }
+
+  return results;
+}
+
 export interface HelixVideoItem {
   id: string;
   stream_id: string | null;

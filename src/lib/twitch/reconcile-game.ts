@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isIgnoredTwitchCategory } from "./constants.ts";
+import { isTwitchCategoryExcluded } from "./categories.ts";
 import { toMadridDateTimeString } from "../time.ts";
 import { resolveGameCover } from "../covers.ts";
 import { syncGameTags } from "../steam-tags.ts";
@@ -37,12 +37,12 @@ export async function reconcileGame(
   const timestamp = eventTimestamp || toMadridDateTimeString();
 
   // Guard: Skip if ID or Name is absent, invalid, or belongs to non-game/ignored categories
-  if (
-    !trimmedId ||
-    !trimmedName ||
-    trimmedId === "0" ||
-    isIgnoredTwitchCategory(trimmedId)
-  ) {
+  const isExcluded =
+    trimmedId && trimmedName && trimmedId !== "0"
+      ? await isTwitchCategoryExcluded(supabaseAdmin, trimmedId)
+      : false;
+
+  if (!trimmedId || !trimmedName || trimmedId === "0" || isExcluded) {
     const reason =
       !trimmedId || !trimmedName
         ? "missing ID or name"

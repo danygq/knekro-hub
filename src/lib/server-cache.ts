@@ -11,6 +11,7 @@ export const CACHE_TAGS = {
   gamesCatalog: "games:catalog",
   game: (gameId: number | string) => `game:${gameId}`,
   clipsCatalog: "clips:catalog",
+  twitchCategories: "twitch:categories",
   rankingCategories: "ranking:categories",
   vodBackfillCooldown: "vod:backfill-cooldown",
 } as const;
