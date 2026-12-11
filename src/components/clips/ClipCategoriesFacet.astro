@@ -1,53 +1,131 @@
 ---
-import type { ClipFilterCategoryOption } from "@/types";
+import type { ClipFilterCategoryOption, ClipFilterGameOption } from "@/types";
+import { Gamepad2, Tag } from "@lucide/astro";
 
 interface Props {
+  games: ClipFilterGameOption[];
   categories: ClipFilterCategoryOption[];
+  activeGameIds?: number[];
   activeCategoryIds?: string[];
   storeName?: string;
   oob?: boolean;
 }
 
 const {
+  games,
   categories,
+  activeGameIds = [],
   activeCategoryIds = [],
   storeName = "clipsFilters",
   oob = false,
 } = Astro.props;
 
 const storeExpr = `$store.${storeName}`;
+
+type UnifiedCategoryItem =
+  | {
+      kind: "game";
+      id: number;
+      name: string;
+      clip_count: number;
+      isActive: boolean;
+    }
+  | {
+      kind: "category";
+      id: string;
+      name: string;
+      clip_count: number;
+      isActive: boolean;
+    };
+
+const unifiedItems: UnifiedCategoryItem[] = [
+  ...games.map((g) => ({
+    kind: "game" as const,
+    id: g.id,
+    name: g.name,
+    clip_count: g.clip_count,
+    isActive: activeGameIds.includes(g.id),
+  })),
+  ...categories.map((c) => ({
+    kind: "category" as const,
+    id: c.id,
+    name: c.name,
+    clip_count: c.clip_count,
+    isActive: activeCategoryIds.includes(c.id),
+  })),
+].toSorted((a, b) => {
+  if (b.clip_count !== a.clip_count) return b.clip_count - a.clip_count;
+  return a.name.localeCompare(b.name, "es", { sensitivity: "base" });
+});
 ---
 
 <ul
   id="clips-categories-facet"
   hx-swap-oob={oob ? "outerHTML" : undefined}
-  class="knk-tags-scroll-list divide-y divide-(--knk-line) max-h-60 overflow-y-auto pr-1"
+  class="knk-tags-scroll-list divide-y divide-(--knk-line) max-h-96 overflow-y-auto pr-1"
 >
-  {categories.length === 0 ? (
+  {unifiedItems.length === 0 ? (
     <li class="py-4 text-center text-xs text-(--knk-text-faint)">
       No hay categorías en este periodo
     </li>
   ) : (
-    categories.map((cat) => (
-      <li class="py-1">
-        <button
-          type="button"
-          @click={`${storeExpr}?.toggleCategory?.(${JSON.stringify(cat.id)})`}
-          aria-pressed={activeCategoryIds.includes(cat.id) ? "true" : "false"}
-          :aria-pressed={`${storeExpr}?.isCategoryActive?.(${JSON.stringify(cat.id)}) ? 'true' : 'false'`}
-          title={cat.name}
-          class:list={[
-            "knk-clip-game knk-notch-sm w-full flex items-center justify-between gap-2 px-2 py-1.5 text-left text-xs text-(--knk-text-muted) hover:bg-(--knk-surface-2) hover:text-(--knk-text) transition-colors cursor-pointer",
-            activeCategoryIds.includes(cat.id) && "active",
-          ]}
-          :class={`{ 'active': ${storeExpr}?.isCategoryActive?.(${JSON.stringify(cat.id)}) }`}
-        >
-          <span class="truncate">{cat.name}</span>
-          <span class="shrink-0 text-[11px] opacity-75 tabular-nums">
-            {cat.clip_count}
-          </span>
-        </button>
+    <>
+      {unifiedItems.map((item) => {
+        const toggleExpr =
+          item.kind === "game"
+            ? `${storeExpr}?.toggleGame?.(${item.id})`
+            : `${storeExpr}?.toggleCategory?.(${JSON.stringify(item.id)})`;
+        const activeExpr =
+          item.kind === "game"
+            ? `${storeExpr}?.isGameActive?.(${item.id})`
+            : `${storeExpr}?.isCategoryActive?.(${JSON.stringify(item.id)})`;
+
+        return (
+          <li
+            data-category-name={item.name.toLowerCase()}
+            x-show={`hasMatch(${JSON.stringify(item.name)})`}
+            class="py-1"
+          >
+            <button
+              type="button"
+              @click={toggleExpr}
+              aria-pressed={item.isActive ? "true" : "false"}
+              :aria-pressed={`${activeExpr} ? 'true' : 'false'`}
+              title={item.name}
+              class:list={[
+                "knk-clip-game knk-notch-sm w-full flex items-center justify-between gap-2 px-2 py-1.5 text-left text-xs text-(--knk-text-muted) hover:bg-(--knk-surface-2) hover:text-(--knk-text) transition-colors cursor-pointer",
+                item.isActive && "active",
+              ]}
+              :class={`{ 'active': ${activeExpr} }`}
+            >
+              <span class="inline-flex items-center gap-1.5 min-w-0">
+                {item.kind === "game" ? (
+                  <Gamepad2
+                    class="size-3.5 shrink-0 opacity-70"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Tag
+                    class="size-3.5 shrink-0 opacity-70"
+                    aria-hidden="true"
+                  />
+                )}
+                <span class="truncate">{item.name}</span>
+              </span>
+              <span class="shrink-0 text-[11px] opacity-75 tabular-nums">
+                {item.clip_count}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+      <li
+        x-show="!hasAnyMatch"
+        x-cloak
+        class="py-4 text-center text-xs text-(--knk-text-muted)"
+      >
+        No se encontraron categorías
       </li>
-    ))
+    </>
   )}
 </ul>

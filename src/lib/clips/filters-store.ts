@@ -283,7 +283,6 @@ export function registerClipsFiltersStore(
         if (
           target &&
           (target.id === "clips-months-facet" ||
-            target.id === "clips-games-facet" ||
             target.id === "clips-categories-facet")
         ) {
           AlpineInstance.initTree(target);

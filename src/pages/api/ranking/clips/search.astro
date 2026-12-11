@@ -1,6 +1,5 @@
 ---
 import ClipCategoriesFacet from "@/components/clips/ClipCategoriesFacet.astro";
-import ClipGamesFacet from "@/components/clips/ClipGamesFacet.astro";
 import ClipInfiniteScrollSentinel from "@/components/clips/ClipInfiniteScrollSentinel.astro";
 import ClipMonthsFacet from "@/components/clips/ClipMonthsFacet.astro";
 import RankingClipCard from "@/components/ranking/RankingClipCard.astro";
@@ -119,13 +118,10 @@ const nextOffset = offset + limit;
           oob={true}
         />
         <ClipCategoriesFacet
-          categories={filterOptions.categories}
-          activeCategoryIds={categoryIds}
-          oob={true}
-        />
-        <ClipGamesFacet
           games={filterOptions.games}
+          categories={filterOptions.categories}
           activeGameIds={gameIds}
+          activeCategoryIds={categoryIds}
           oob={true}
         />
       </>
