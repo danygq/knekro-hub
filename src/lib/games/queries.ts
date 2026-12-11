@@ -21,6 +21,7 @@ import {
 import {
   buildTwitchSegmentUrl,
   buildTwitchStreamUrl,
+  resolveWatchableVodId,
   scheduleMissingStreamVodsBackfill,
 } from "../twitch/vods.ts";
 import {
@@ -284,7 +285,15 @@ export async function loadGameById(
     const startedAt = String(rawPlay.started_at);
     const endedAt = rawPlay.ended_at ? String(rawPlay.ended_at) : null;
     const vodId: string | null = rawPlay.vod_id ? String(rawPlay.vod_id) : null;
+    const vodAvailable = rawPlay.vod_available !== false;
     const isLive = endedAt == null;
+    const effectiveVodId = resolveWatchableVodId({
+      vodId,
+      vodAvailable,
+      startedAt,
+      endedAt,
+      isLive,
+    });
     const streamStartEpoch = getStreamMadridEpoch(startedAt);
 
     const startDatePrefix = startedAt.slice(0, 10);
@@ -318,7 +327,11 @@ export async function loadGameById(
         duration_text: formatStreamDuration(segStart, segEnd),
         offset_seconds: offsetSeconds,
         offset_text: formatVodOffsetClock(offsetSeconds),
-        twitch_url: buildTwitchSegmentUrl(vodId, isCurrent, offsetSeconds),
+        twitch_url: buildTwitchSegmentUrl(
+          effectiveVodId,
+          isCurrent,
+          offsetSeconds,
+        ),
       };
     });
 
@@ -328,7 +341,8 @@ export async function loadGameById(
       ended_at: endedAt,
       twitch_id: rawPlay.twitch_id ?? null,
       vod_id: vodId,
-      twitch_url: buildTwitchStreamUrl(vodId, isLive),
+      vod_available: vodAvailable,
+      twitch_url: buildTwitchStreamUrl(effectiveVodId, isLive),
       date_text: formatSpanishFullDate(startDatePrefix),
       start_time_text: formatStreamStartTime(startedAt),
       end_time_text: endedAt ? formatStreamStartTime(endedAt) : "En directo",

@@ -371,6 +371,70 @@ export async function findHelixVodIdForStream(
   return match?.id ?? null;
 }
 
+/**
+ * Fetches Twitch videos by exact video IDs in batches of up to 100 (Twitch Helix limit).
+ * Treats HTTP 404 (returned by Helix when every ID in a batch is missing/deleted) as an empty batch.
+ */
+export async function getHelixVideosByIds(
+  ids: string[],
+  options?: {
+    delayMs?: number;
+    token?: string;
+    clientId?: string;
+  },
+): Promise<HelixVideoItem[]> {
+  const uniqueIds = Array.from(
+    new Set(ids.map((id) => id.trim()).filter(Boolean)),
+  );
+  if (uniqueIds.length === 0) {
+    return [];
+  }
+
+  const resolvedClientId = resolveTwitchClientId(options?.clientId);
+  const accessToken =
+    options?.token || (await getTwitchAppAccessToken(resolvedClientId));
+  const delayMs = Math.max(0, options?.delayMs ?? 100);
+
+  const results: HelixVideoItem[] = [];
+  for (let i = 0; i < uniqueIds.length; i += 100) {
+    const batch = uniqueIds.slice(i, i + 100);
+    const url = new URL("https://api.twitch.tv/helix/videos");
+    for (const id of batch) {
+      url.searchParams.append("id", id);
+    }
+
+    const res = await fetchHelixWithRetry(url.toString(), {
+      "Client-Id": resolvedClientId,
+      Authorization: `Bearer ${accessToken}`,
+    });
+
+    if (res.status === 404) {
+      if (i + 100 < uniqueIds.length && delayMs > 0) {
+        await sleep(delayMs);
+      }
+      continue;
+    }
+
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(
+        `Failed to fetch Helix videos by IDs: ${res.status} ${text}`,
+      );
+    }
+
+    const json = (await res.json()) as HelixVideosResponse;
+    if (Array.isArray(json.data)) {
+      results.push(...json.data);
+    }
+
+    if (i + 100 < uniqueIds.length && delayMs > 0) {
+      await sleep(delayMs);
+    }
+  }
+
+  return results;
+}
+
 export interface HelixClipItem {
   id: string;
   url: string;

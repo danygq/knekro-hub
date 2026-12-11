@@ -3,8 +3,13 @@ import { describe, it } from "node:test";
 import { parseVoteValue } from "../src/lib/games/formatters.ts";
 import { toMadridDateTimeString } from "../src/lib/time.ts";
 import {
+  collectVodIdsToVerify,
   computeVodBackfillMaxPages,
+  isStreamVodWatchable,
+  planVodAvailabilitySync,
+  resolveWatchableVodId,
   scheduleMissingStreamVodsBackfill,
+  type StreamVodSyncRow,
 } from "../src/lib/twitch/vods.ts";
 
 const VERCEL_REQ_CONTEXT_SYMBOL = Symbol.for("@vercel/request-context");
@@ -160,5 +165,182 @@ describe("scheduleMissingStreamVodsBackfill", () => {
         g[VERCEL_REQ_CONTEXT_SYMBOL] = previous;
       }
     }
+  });
+});
+
+describe("VOD availability guards", () => {
+  it("enforces vod_id, vodAvailable flag, and 60-day boundary on finished streams", () => {
+    const nowMs = Date.UTC(2026, 11, 11, 12, 0, 0);
+    const exactly60DaysAgo = toMadridDateTimeString(
+      nowMs - 60 * 24 * 60 * 60 * 1000,
+    );
+    const over60DaysAgo = toMadridDateTimeString(
+      nowMs - (60 * 24 * 60 * 60 * 1000 + 60 * 1000),
+    );
+
+    assert.equal(
+      isStreamVodWatchable({
+        vodId: "vod-ok",
+        vodAvailable: true,
+        startedAt: exactly60DaysAgo,
+        endedAt: toMadridDateTimeString(nowMs - 59 * 24 * 60 * 60 * 1000),
+        nowMs,
+      }),
+      true,
+    );
+    assert.equal(
+      resolveWatchableVodId({
+        vodId: "vod-ok",
+        vodAvailable: true,
+        startedAt: exactly60DaysAgo,
+        endedAt: toMadridDateTimeString(nowMs - 59 * 24 * 60 * 60 * 1000),
+        nowMs,
+      }),
+      "vod-ok",
+    );
+
+    assert.equal(
+      isStreamVodWatchable({
+        vodId: "vod-expired",
+        vodAvailable: true,
+        startedAt: over60DaysAgo,
+        endedAt: toMadridDateTimeString(nowMs - 60 * 24 * 60 * 60 * 1000),
+        nowMs,
+      }),
+      false,
+    );
+    assert.equal(
+      resolveWatchableVodId({
+        vodId: "vod-dmca",
+        vodAvailable: false,
+        startedAt: toMadridDateTimeString(nowMs - 2 * 24 * 60 * 60 * 1000),
+        endedAt: toMadridDateTimeString(nowMs - 2 * 24 * 60 * 60 * 1000),
+        nowMs,
+      }),
+      null,
+    );
+    assert.equal(
+      isStreamVodWatchable({
+        vodId: "vod-live",
+        vodAvailable: true,
+        startedAt: over60DaysAgo,
+        endedAt: null,
+        isLive: true,
+        nowMs,
+      }),
+      true,
+    );
+  });
+});
+
+describe("VOD sync planners", () => {
+  it("collectVodIdsToVerify checks missing available VODs and recent unavailable VODs (or all with recheckAllUnavailable)", () => {
+    const nowMs = Date.UTC(2026, 11, 11, 12, 0, 0);
+    const recentDate = toMadridDateTimeString(nowMs - 10 * 24 * 60 * 60 * 1000);
+    const oldDate = toMadridDateTimeString(nowMs - 90 * 24 * 60 * 60 * 1000);
+
+    const streams: StreamVodSyncRow[] = [
+      {
+        id: 1,
+        started_at: recentDate,
+        ended_at: recentDate,
+        twitch_id: "tw-1",
+        vod_id: "vod-in-archive",
+        vod_available: true,
+      },
+      {
+        id: 2,
+        started_at: recentDate,
+        ended_at: recentDate,
+        twitch_id: "tw-2",
+        vod_id: "vod-missing-archive",
+        vod_available: true,
+      },
+      {
+        id: 3,
+        started_at: recentDate,
+        ended_at: null,
+        twitch_id: "tw-3",
+        vod_id: "vod-live-not-archived-yet",
+        vod_available: true,
+      },
+      {
+        id: 4,
+        started_at: recentDate,
+        ended_at: recentDate,
+        twitch_id: "tw-4",
+        vod_id: "vod-recent-unavailable",
+        vod_available: false,
+      },
+      {
+        id: 5,
+        started_at: oldDate,
+        ended_at: oldDate,
+        twitch_id: "tw-5",
+        vod_id: "vod-old-unavailable",
+        vod_available: false,
+      },
+    ];
+
+    const activeArchiveIds = new Set(["vod-in-archive"]);
+
+    assert.deepEqual(
+      collectVodIdsToVerify(streams, activeArchiveIds, { nowMs }),
+      ["vod-missing-archive", "vod-recent-unavailable"],
+    );
+    assert.deepEqual(
+      collectVodIdsToVerify(streams, activeArchiveIds, {
+        recheckAllUnavailable: true,
+        nowMs,
+      }),
+      ["vod-missing-archive", "vod-recent-unavailable", "vod-old-unavailable"],
+    );
+  });
+
+  it("planVodAvailabilitySync marks deleted VODs unavailable, skips live streams, restores re-enabled VODs, and backfills missing vod_ids", () => {
+    const streams: StreamVodSyncRow[] = [
+      {
+        id: 1,
+        started_at: "2026-10-02 17:00:00",
+        ended_at: "2026-10-02 20:00:00",
+        twitch_id: "tw-1",
+        vod_id: "vod-deleted",
+        vod_available: true,
+      },
+      {
+        id: 2,
+        started_at: "2026-12-11 11:00:00",
+        ended_at: null,
+        twitch_id: "tw-2",
+        vod_id: "vod-live",
+        vod_available: true,
+      },
+      {
+        id: 3,
+        started_at: "2026-12-05 17:00:00",
+        ended_at: "2026-12-05 20:00:00",
+        twitch_id: "tw-3",
+        vod_id: "vod-restored",
+        vod_available: false,
+      },
+      {
+        id: 4,
+        started_at: "2026-12-10 17:00:00",
+        ended_at: "2026-12-10 20:00:00",
+        twitch_id: "tw-4",
+        vod_id: null,
+        vod_available: true,
+      },
+    ];
+
+    const plan = planVodAvailabilitySync(
+      streams,
+      [{ id: "vod-4", stream_id: "tw-4" }],
+      new Set(["vod-restored", "vod-4"]),
+    );
+
+    assert.deepEqual(plan.toMarkUnavailable, [1]);
+    assert.deepEqual(plan.toMarkAvailable, [3]);
+    assert.deepEqual(plan.toBackfill, [{ id: 4, vodId: "vod-4" }]);
   });
 });

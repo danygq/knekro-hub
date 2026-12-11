@@ -1,7 +1,7 @@
 ---
 module: data-layer-rpcs
 owner_area: backend
-last_verified_against_commit: cc21859
+last_verified_against_commit: 654ae23
 depends_on: [data-layer, query-optimization]
 ---
 
@@ -247,7 +247,8 @@ as $function$
       s.started_at,
       s.ended_at,
       s.twitch_id,
-      s.vod_id
+      s.vod_id,
+      s.vod_available
     from public.streams s
     where exists (
       select 1
@@ -299,6 +300,7 @@ as $function$
       ms.ended_at,
       ms.twitch_id,
       ms.vod_id,
+      ms.vod_available,
       json_agg(
         json_build_object(
           'id', ss.update_id,
@@ -315,7 +317,7 @@ as $function$
       on ss.stream_id = ms.id
     join target_game tg
       on ss.category_id = tg.twitch_game_id
-    group by ms.id, ms.started_at, ms.ended_at, ms.twitch_id, ms.vod_id
+    group by ms.id, ms.started_at, ms.ended_at, ms.twitch_id, ms.vod_id, ms.vod_available
   )
   select
     tg.id,
@@ -354,6 +356,7 @@ as $function$
             'ended_at', sp.ended_at,
             'twitch_id', sp.twitch_id,
             'vod_id', sp.vod_id,
+            'vod_available', sp.vod_available,
             'segments', sp.segments
           )
           order by sp.started_at desc
@@ -366,7 +369,7 @@ as $function$
 $function$;
 ```
 
-- `get_game_by_id_v4`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, `statuses` (`[{ id, name }]` aggregated from `games_statuses` and `game_status`), `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 100 distinct stream broadcasts from `streams` + `twitch_channel_update` (ordered newest first), each containing the exact deduplicated `segments` (`event_timestamp`, `ended_at`, `is_current`) when that game was played during the broadcast. `loadGameById(..., { backfillVods: true })` schedules missing recent `vod_id` backfill asynchronously via `scheduleMissingStreamVodsBackfill()` (`waitUntil`) without blocking SSR HTML delivery.
+- `get_game_by_id_v4`: Powers `/games/[id]` detail view via `loadGameById()` in `src/lib/games.ts`. Executes an atomic single-query database fetch returning game metadata, `statuses` (`[{ id, name }]` aggregated from `games_statuses` and `game_status`), `steam_game_id`, tags (aggregated from `games_tags` and `tags`), community vote statistics, personal user vote, and up to 100 distinct stream broadcasts from `streams` + `twitch_channel_update` (ordered newest first), each containing `vod_available` and the exact deduplicated `segments` (`event_timestamp`, `ended_at`, `is_current`) when that game was played during the broadcast. `loadGameById(..., { backfillVods: true })` schedules missing recent `vod_id` backfill asynchronously via `scheduleMissingStreamVodsBackfill()` (`waitUntil`) without blocking SSR HTML delivery.
 
 ## Atomic Mutation RPCs
 
@@ -376,9 +379,9 @@ $function$;
 
 ## Streams & Home RPCs
 
-- `get_streams_by_date_range_v2`: Powers the `/streams` calendar view via `loadStreamsForCalendar()` in `src/lib/streams.ts`. Queries all streams within a calendar date range (including month padding days), joins `twitch_channel_update` events via `stream_id = ds.id`, joins cataloged `games` (`twitch_game_id`), aggregates `status_names` via correlated subquery on `games_statuses`, and uses `LAG(category_id)` to deduplicate consecutive title-only or tag-only updates while preserving the original category switch timestamp.
-- `get_stream_by_id_v2`: Powers the `/streams/[id]` standalone view via `loadStreamById()` in `src/lib/streams.ts`. Fetches an individual broadcast with its complete, deduplicated activity history linked strictly by `tcu.stream_id = ts.id` and game metadata including `status_names`.
-- `get_recent_streams(p_limit int default 5)`: Powers the `/` homepage via `loadHomeStreams()` in `src/lib/streams.ts`. Combines the latest active live stream (`ended_at IS NULL`, if any) with the `p_limit` most recent finished streams (`ended_at IS NOT NULL`, accelerated by partial index `idx_streams_finished_started_at` on `(started_at DESC, id DESC) WHERE (ended_at IS NOT NULL)`), joining deduplicated `twitch_channel_update` activities and cataloged `games` + `status_names` metadata in a single round-trip without external Helix calls.
+- `get_streams_by_date_range_v2`: Powers the `/streams` calendar view via `loadStreamsForCalendar()` in `src/lib/streams.ts`. Queries all streams within a calendar date range (including month padding days, exposing `vod_available`), joins `twitch_channel_update` events via `stream_id = ds.id`, joins cataloged `games` (`twitch_game_id`), aggregates `status_names` via correlated subquery on `games_statuses`, and uses `LAG(category_id)` to deduplicate consecutive title-only or tag-only updates while preserving the original category switch timestamp.
+- `get_stream_by_id_v2`: Powers the `/streams/[id]` standalone view via `loadStreamById()` in `src/lib/streams.ts`. Fetches an individual broadcast (including `vod_available`) with its complete, deduplicated activity history linked strictly by `tcu.stream_id = ts.id` and game metadata including `status_names`.
+- `get_recent_streams(p_limit int default 5)`: Powers the `/` homepage via `loadHomeStreams()` in `src/lib/streams.ts`. Combines the latest active live stream (`ended_at IS NULL`, if any) with the `p_limit` most recent finished streams (`ended_at IS NOT NULL`, accelerated by partial index `idx_streams_finished_started_at` on `(started_at DESC, id DESC) WHERE (ended_at IS NOT NULL)`), returning `vod_available` plus deduplicated `twitch_channel_update` activities and cataloged `games` + `status_names` metadata in a single round-trip without external Helix calls.
 - `get_recent_games_v2(p_user_id uuid default null, p_limit int default 5)`: Powers the `/` homepage via `loadRecentGames()` in `src/lib/games.ts`. Selects the `p_limit` most recently played games ordered by `last_played_at DESC NULLS LAST, id ASC` (backed by `idx_games_last_played_at`), returning `statuses json` from `games_statuses` + `game_status` and optional personal `games_user_votes` for `p_user_id`.
 
 ## Clips RPCs

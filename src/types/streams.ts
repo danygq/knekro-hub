@@ -7,6 +7,7 @@ export interface Stream {
   ended_at: string | null;
   twitch_id?: string | null;
   vod_id?: string | null;
+  vod_available?: boolean;
 }
 
 export interface RawStreamActivity {
@@ -46,6 +47,7 @@ export interface StreamWithActivities {
   ended_at: string | null;
   twitch_id: string | null;
   vod_id: string | null;
+  vod_available: boolean;
   twitch_url: string | null;
   start_time_text: string;
   end_time_text: string;
